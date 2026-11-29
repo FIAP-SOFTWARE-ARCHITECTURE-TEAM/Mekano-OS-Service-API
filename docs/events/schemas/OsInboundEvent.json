@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OsInboundEvent",
+  "type": "object",
+  "required": ["eventId", "eventType", "osUuid"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": {
+      "type": "string",
+      "enum": ["OrcamentoAprovado", "OrcamentoReprovado", "OrcamentoExpirado", "PagamentoConfirmado"]
+    },
+    "osUuid": { "type": "string", "format": "uuid" },
+    "orcamentoUuid": { "type": ["string", "null"], "format": "uuid" },
+    "motivo": { "type": ["string", "null"] }
+  }
+}

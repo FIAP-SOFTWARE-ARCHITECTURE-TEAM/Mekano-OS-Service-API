@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OsTransitioned",
+  "type": "object",
+  "required": ["eventId", "eventType", "version", "osUuid", "statusNovo", "occurredAt"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "const": "OsTransitioned" },
+    "version": { "type": "string" },
+    "osUuid": { "type": "string", "format": "uuid" },
+    "statusAnterior": {
+      "type": ["string", "null"],
+      "enum": ["RECEBIDA", "EM_DIAGNOSTICO", "AGUARDANDO_APROVACAO", "AGUARDANDO_EXECUCAO", "EM_EXECUCAO", "FINALIZADA", "ENTREGUE", "CANCELADA", null]
+    },
+    "statusNovo": {
+      "type": "string",
+      "enum": ["RECEBIDA", "EM_DIAGNOSTICO", "AGUARDANDO_APROVACAO", "AGUARDANDO_EXECUCAO", "EM_EXECUCAO", "FINALIZADA", "ENTREGUE", "CANCELADA"]
+    },
+    "observacao": { "type": ["string", "null"] },
+    "occurredAt": { "type": "string" }
+  }
+}

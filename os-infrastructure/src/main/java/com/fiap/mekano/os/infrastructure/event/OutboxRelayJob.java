@@ -51,7 +51,7 @@ public class OutboxRelayJob {
             return;
         }
         List<OutboxEventEntity> pending = repository
-                .find("status = ?1 ORDER BY createdAt ASC", "PENDING")
+                .find("status = ?1 ORDER BY createdAt ASC, id ASC", "PENDING")
                 .page(Page.of(0, BATCH_SIZE))
                 .list();
 

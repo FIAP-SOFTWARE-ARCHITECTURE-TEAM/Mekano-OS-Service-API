@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OSExecucaoIniciada",
+  "type": "object",
+  "required": ["eventId", "eventType", "version", "osUuid", "mecanicoUuid", "occurredAt"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "const": "OSExecucaoIniciada" },
+    "version": { "type": "string" },
+    "osUuid": { "type": "string", "format": "uuid" },
+    "mecanicoUuid": { "type": "string", "format": "uuid" },
+    "observacao": { "type": ["string", "null"] },
+    "occurredAt": { "type": "string" }
+  }
+}
