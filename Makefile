@@ -5,7 +5,7 @@ DOCKER_COMP := docker compose
 .PHONY: up down reset-db logs dev test test-domain test-app test-infra test-rest compile clean build docker-build
 
 up:
-	$(DOCKER_COMP) up -d
+	$(DOCKER_COMP) up -d postgres localstack
 
 down:
 	$(DOCKER_COMP) down

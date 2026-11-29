@@ -3,7 +3,7 @@ mp:
   jwt:
     verify:
       publickey:
-        location: publicKey.pem
+        location: ${JWT_PUBLIC_KEY_LOCATION:publicKey.pem}
         algorithm: eddsa
       issuer: mekano-api
 

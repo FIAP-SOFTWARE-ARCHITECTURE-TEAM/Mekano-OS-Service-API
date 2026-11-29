@@ -40,6 +40,46 @@ services:
     networks:
       - mekano-os-net
 
+  os-service:
+    build:
+      context: .
+      dockerfile: os-rest/src/main/docker/Dockerfile.jvm
+    container_name: mekano-os-service
+    restart: unless-stopped
+    ports:
+      - "${OS_SERVICE_PORT:-8080}:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/mekano_os
+      DB_USER: ${DB_USER:-mekano_os}
+      DB_PASSWORD: ${DB_PASSWORD:-mekano_os}
+      MEKANO_API_URL: ${MEKANO_API_URL:-http://host.docker.internal:18080}
+      AWS_ENDPOINT_OVERRIDE: http://localstack:4566
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      QUARKUS_SNS_AWS_CREDENTIALS_TYPE: static
+      QUARKUS_SNS_AWS_CREDENTIALS_STATIC_PROVIDER_ACCESS_KEY_ID: test
+      QUARKUS_SNS_AWS_CREDENTIALS_STATIC_PROVIDER_SECRET_ACCESS_KEY: test
+      QUARKUS_SQS_AWS_CREDENTIALS_TYPE: static
+      QUARKUS_SQS_AWS_CREDENTIALS_STATIC_PROVIDER_ACCESS_KEY_ID: test
+      QUARKUS_SQS_AWS_CREDENTIALS_STATIC_PROVIDER_SECRET_ACCESS_KEY: test
+      JWT_PUBLIC_KEY_LOCATION: ${JWT_PUBLIC_KEY_LOCATION:-publicKey.pem}
+    volumes:
+      - ${JWT_PUBLIC_KEY_HOST_PATH:-./os-rest/src/main/resources/publicKey.pem}:/deployments/test-publicKey.pem:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -sf http://localhost:8080/q/health/live >/dev/null || exit 1" ]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 10s
+    networks:
+      - mekano-os-net
+
 volumes:
   postgres_os_data:
 

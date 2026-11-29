@@ -43,3 +43,49 @@ jobs:
           name: jacoco-report
           path: os-rest/target/site/jacoco-aggregate
           if-no-files-found: ignore
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Newman
+        run: npm install -g newman
+
+      - name: Start mock monolith and generate test JWT
+        run: |
+          python3 scripts/mock-monolith.py 18080 &
+          echo "MOCK_PID=$!" >> $GITHUB_ENV
+          TOKEN=$(node scripts/generate-test-jwt.mjs os-rest/target/test-publicKey.pem)
+          echo "::add-mask::$TOKEN"
+          echo "TEST_JWT=$TOKEN" >> $GITHUB_ENV
+
+      - name: Start application stack (docker compose)
+        env:
+          JWT_PUBLIC_KEY_HOST_PATH: ./os-rest/target/test-publicKey.pem
+          JWT_PUBLIC_KEY_LOCATION: file:///deployments/test-publicKey.pem
+        run: docker compose up -d --build --wait postgres localstack os-service
+
+      - name: Run functional tests with Newman
+        run: |
+          newman run newman/Mekano_OS_Service.postman_collection.json \
+            --env-var "authToken=${TEST_JWT}" \
+            --reporters cli,junit \
+            --reporter-junit-export newman/report.xml
+
+      - name: Upload Newman report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-report
+          path: newman/report.xml
+
+      - name: Show application logs on failure
+        if: failure()
+        run: docker compose logs os-service
+
+      - name: Stop application stack
+        if: always()
+        run: |
+          docker compose down -v
+          kill ${MOCK_PID} 2>/dev/null || true
