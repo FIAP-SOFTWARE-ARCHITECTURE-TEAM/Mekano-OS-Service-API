@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OSEntregue",
+  "type": "object",
+  "required": ["eventId", "eventType", "version", "osUuid", "recebidoPor", "occurredAt"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "const": "OSEntregue" },
+    "version": { "type": "string" },
+    "osUuid": { "type": "string", "format": "uuid" },
+    "recebidoPor": { "type": "string" },
+    "occurredAt": { "type": "string" }
+  }
+}

@@ -8,6 +8,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,9 +21,20 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.fiap.mekano.os.domain.event.DiagnosticoFinalizadoEvent;
+import com.fiap.mekano.os.domain.event.OSCanceladaEvent;
+import com.fiap.mekano.os.domain.event.OSEntregueEvent;
+import com.fiap.mekano.os.domain.event.OSExecucaoIniciadaEvent;
 import com.fiap.mekano.os.domain.event.OSFinalizadaEvent;
+import com.fiap.mekano.os.domain.event.OrdemDeServicoCriadaEvent;
+import com.fiap.mekano.os.domain.event.OsDomainEvent;
+import com.fiap.mekano.os.domain.event.OsTransitionedEvent;
+import com.fiap.mekano.os.domain.model.ItemOs;
+import com.fiap.mekano.os.domain.model.StatusOS;
+import com.fiap.mekano.os.domain.model.TipoItemOs;
 import com.fiap.mekano.os.domain.port.in.OrdemDeServicoServicePort;
 import com.fiap.mekano.os.domain.port.out.ProcessedEventsPort;
 import com.fiap.mekano.os.infrastructure.entity.OutboxEventEntity;
@@ -63,7 +78,52 @@ class OutboxAndConsumerTest {
         assertThat(saved.getAggregateId()).isEqualTo(event.osUuid());
         assertThat(saved.getEventType()).isEqualTo("OSFinalizada");
         assertThat(saved.getStatus()).isEqualTo("PENDING");
-        assertThat(saved.getPayload()).contains(event.osUuid().toString());
+        assertThat(saved.getPayload()).contains("OSFinalizada", "\"version\":\"1.0\"", event.osUuid().toString());
+    }
+
+    @Test
+    void eventosPublicadosAtendemAosSchemasDocumentados() throws Exception {
+        var publisher = new OutboxEventPublisher(outboxRepository, objectMapper);
+        UUID osId = UUID.randomUUID();
+        UUID cliId = UUID.randomUUID();
+        UUID veiId = UUID.randomUUID();
+        UUID orcId = UUID.randomUUID();
+        UUID mecId = UUID.randomUUID();
+        ItemOs item = ItemOs.create(UUID.randomUUID(), TipoItemOs.PECA, "Filtro", BigDecimal.TEN, 1L);
+
+        List<OsDomainEvent> eventos = List.of(
+                OrdemDeServicoCriadaEvent.of(osId, cliId, veiId, "Freio"),
+                DiagnosticoFinalizadoEvent.of(osId, cliId, "Troca", List.of(item), BigDecimal.TEN),
+                OSExecucaoIniciadaEvent.of(osId, mecId, "Iniciando"),
+                OSFinalizadaEvent.of(osId, cliId, orcId, BigDecimal.TEN),
+                OSCanceladaEvent.of(osId, orcId, "Desistência"),
+                OSEntregueEvent.of(osId, "João"),
+                OsTransitionedEvent.of(osId, StatusOS.RECEBIDA, StatusOS.EM_DIAGNOSTICO, "Início"));
+
+        for (OsDomainEvent ev : eventos) {
+            publisher.publish(ev);
+        }
+
+        ArgumentCaptor<OutboxEventEntity> captor = ArgumentCaptor.forClass(OutboxEventEntity.class);
+        verify(outboxRepository, org.mockito.Mockito.times(eventos.size())).persist(captor.capture());
+
+        Path schemasDir = Path.of("../docs/events/schemas");
+        for (OutboxEventEntity entity : captor.getAllValues()) {
+            Path schemaFile = schemasDir.resolve(entity.getEventType() + ".json");
+            assertThat(Files.exists(schemaFile)).as("Schema existe para %s", entity.getEventType()).isTrue();
+
+            JsonNode schema = objectMapper.readTree(Files.readString(schemaFile));
+            JsonNode payload = objectMapper.readTree(entity.getPayload());
+
+            assertThat(payload.get("eventType").asText()).isEqualTo(entity.getEventType());
+            assertThat(payload.get("version").asText()).isEqualTo("1.0");
+            for (JsonNode req : schema.get("required")) {
+                String field = req.asText();
+                assertThat(payload.hasNonNull(field))
+                        .as("Campo obrigatório %s em %s", field, entity.getEventType())
+                        .isTrue();
+            }
+        }
     }
 
     @Test

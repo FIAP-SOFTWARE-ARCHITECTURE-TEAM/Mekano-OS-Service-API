@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OSCancelada",
+  "type": "object",
+  "required": ["eventId", "eventType", "version", "osUuid", "occurredAt"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "const": "OSCancelada" },
+    "version": { "type": "string" },
+    "osUuid": { "type": "string", "format": "uuid" },
+    "orcamentoUuid": { "type": ["string", "null"], "format": "uuid" },
+    "motivo": { "type": ["string", "null"] },
+    "occurredAt": { "type": "string" }
+  }
+}

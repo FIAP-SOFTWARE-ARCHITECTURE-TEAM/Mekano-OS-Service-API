@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OSFinalizada",
+  "type": "object",
+  "required": ["eventId", "eventType", "version", "osUuid", "clienteUuid", "valorTotal", "occurredAt"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "const": "OSFinalizada" },
+    "version": { "type": "string" },
+    "osUuid": { "type": "string", "format": "uuid" },
+    "clienteUuid": { "type": "string", "format": "uuid" },
+    "orcamentoUuid": { "type": ["string", "null"], "format": "uuid" },
+    "valorTotal": { "type": "number", "minimum": 0 },
+    "occurredAt": { "type": "string" }
+  }
+}

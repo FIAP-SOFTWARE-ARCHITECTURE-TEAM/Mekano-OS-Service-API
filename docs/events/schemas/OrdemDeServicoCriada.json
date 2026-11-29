@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OrdemDeServicoCriada",
+  "type": "object",
+  "required": ["eventId", "eventType", "version", "osUuid", "clienteUuid", "veiculoUuid", "descricaoProblema", "occurredAt"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "const": "OrdemDeServicoCriada" },
+    "version": { "type": "string" },
+    "osUuid": { "type": "string", "format": "uuid" },
+    "clienteUuid": { "type": "string", "format": "uuid" },
+    "veiculoUuid": { "type": "string", "format": "uuid" },
+    "descricaoProblema": { "type": "string" },
+    "occurredAt": { "type": "string" }
+  }
+}

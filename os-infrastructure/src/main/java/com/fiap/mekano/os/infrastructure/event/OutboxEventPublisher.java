@@ -2,6 +2,7 @@ package com.fiap.mekano.os.infrastructure.event;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fiap.mekano.os.domain.event.OsDomainEvent;
 import com.fiap.mekano.os.domain.port.out.EventPublisher;
 import com.fiap.mekano.os.infrastructure.entity.OutboxEventEntity;
@@ -37,7 +38,10 @@ public class OutboxEventPublisher implements EventPublisher {
 
     private String serialize(OsDomainEvent event) {
         try {
-            return objectMapper.writeValueAsString(event);
+            ObjectNode node = objectMapper.valueToTree(event);
+            node.put("eventType", event.eventType());
+            node.put("version", "1.0");
+            return objectMapper.writeValueAsString(node);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Erro ao serializar evento de domínio: " + event.eventType(), e);
         }

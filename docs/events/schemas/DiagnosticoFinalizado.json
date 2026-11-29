@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DiagnosticoFinalizado",
+  "type": "object",
+  "required": ["eventId", "eventType", "version", "osUuid", "clienteUuid", "itens", "valorTotal", "occurredAt"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "const": "DiagnosticoFinalizado" },
+    "version": { "type": "string" },
+    "osUuid": { "type": "string", "format": "uuid" },
+    "clienteUuid": { "type": "string", "format": "uuid" },
+    "descricao": { "type": ["string", "null"] },
+    "itens": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["referenciaUuid", "tipo", "descricao", "valorUnitario", "quantidade"],
+        "properties": {
+          "referenciaUuid": { "type": "string", "format": "uuid" },
+          "tipo": { "type": "string", "enum": ["PECA", "SERVICO"] },
+          "descricao": { "type": "string" },
+          "valorUnitario": { "type": "number", "minimum": 0 },
+          "quantidade": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "valorTotal": { "type": "number", "minimum": 0 },
+    "occurredAt": { "type": "string" }
+  }
+}
