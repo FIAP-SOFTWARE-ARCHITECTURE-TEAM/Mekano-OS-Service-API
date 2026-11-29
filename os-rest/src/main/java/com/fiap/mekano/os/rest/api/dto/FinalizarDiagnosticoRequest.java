@@ -20,7 +20,6 @@ public class FinalizarDiagnosticoRequest {
     @Schema(description = "Resumo do diagnóstico", example = "Necessária troca de pastilhas e disco")
     private String descricao;
 
-    @Valid
     @Schema(description = "Novos itens identificados no diagnóstico (opcional se já houver itens na OS)")
-    private List<CreateItemOsRequest> itens;
+    private List<@Valid CreateItemOsRequest> itens;
 }

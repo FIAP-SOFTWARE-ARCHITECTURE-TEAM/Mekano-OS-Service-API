@@ -30,7 +30,6 @@ public class CreateOrdemDeServicoRequest {
     @Schema(description = "Descrição do problema relatado", example = "Barulho no freio dianteiro")
     private String descricaoProblema;
 
-    @Valid
     @Schema(description = "Itens iniciais da OS (opcional)")
-    private List<CreateItemOsRequest> itens;
+    private List<@Valid CreateItemOsRequest> itens;
 }

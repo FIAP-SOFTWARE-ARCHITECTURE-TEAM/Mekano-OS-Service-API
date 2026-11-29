@@ -24,6 +24,19 @@ jobs:
       - name: Build and test
         run: ./mvnw -B -ntp verify -pl os-rest -am
 
+      - name: Enforce JaCoCo aggregate line coverage (>= 80%)
+        run: |
+          python3 - <<'EOF'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse('os-rest/target/site/jacoco-aggregate/jacoco.xml').getroot()
+          c = next(x for x in root.findall('counter') if x.attrib['type'] == 'LINE')
+          cov, mis = int(c.attrib['covered']), int(c.attrib['missed'])
+          pct = (cov / (cov + mis) * 100) if (cov + mis) else 100.0
+          print(f"JaCoCo LINE coverage: {cov}/{cov + mis} ({pct:.1f}%)")
+          if pct < 80.0:
+              sys.exit(f"Coverage {pct:.1f}% is below 80% minimum")
+          EOF
+
       - name: Upload JaCoCo report
         uses: actions/upload-artifact@v4
         with:

@@ -3,7 +3,7 @@ quarkus:
   log:
     console:
       json:
-        ~: true
+        enabled: true
         pretty-print: false
 
 "%dev":
@@ -11,7 +11,8 @@ quarkus:
     log:
       level: DEBUG
       console:
-        json: false
+        json:
+          enabled: false
 
 "%prod":
   quarkus:
