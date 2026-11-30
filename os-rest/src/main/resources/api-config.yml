@@ -14,8 +14,12 @@ quarkus:
   jackson:
     timezone: America/Sao_Paulo
   rest-client:
-    mekano-api:
-      url: ${MEKANO_API_URL:http://localhost:8080}
+    registry-api:
+      url: ${REGISTRY_URL:http://localhost:8081}
+      connect-timeout: 2000
+      read-timeout: 3000
+    supplies-api:
+      url: ${SUPPLIES_URL:http://localhost:8082}
       connect-timeout: 2000
       read-timeout: 3000
   sns:

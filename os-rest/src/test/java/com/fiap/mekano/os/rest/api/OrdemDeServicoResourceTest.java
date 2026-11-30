@@ -18,6 +18,7 @@ import com.fiap.mekano.os.domain.port.in.OrdemDeServicoServicePort;
 import com.fiap.mekano.os.domain.port.out.CatalogoQueryPort;
 import com.fiap.mekano.os.domain.port.out.CatalogoQueryPort.CatalogoItemSnapshot;
 import com.fiap.mekano.os.domain.port.out.ClienteQueryPort;
+import com.fiap.mekano.os.domain.port.out.EstoquePort;
 import com.fiap.mekano.os.domain.port.out.VeiculoQueryPort;
 
 import io.quarkus.test.InjectMock;
@@ -43,6 +44,9 @@ class OrdemDeServicoResourceTest {
 
     @InjectMock
     CatalogoQueryPort catalogoQuery;
+
+    @InjectMock
+    EstoquePort estoquePort;
 
     @Inject
     OrdemDeServicoServicePort osService;

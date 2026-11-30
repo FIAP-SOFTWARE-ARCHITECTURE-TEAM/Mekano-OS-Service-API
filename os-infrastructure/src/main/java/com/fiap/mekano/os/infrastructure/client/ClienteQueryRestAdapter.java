@@ -17,9 +17,9 @@ import jakarta.ws.rs.WebApplicationException;
 @ApplicationScoped
 public class ClienteQueryRestAdapter implements ClienteQueryPort {
 
-    private final MekanoApiRestClient client;
+    private final RegistryApiRestClient client;
 
-    public ClienteQueryRestAdapter(@RestClient MekanoApiRestClient client) {
+    public ClienteQueryRestAdapter(@RestClient RegistryApiRestClient client) {
         this.client = client;
     }
 

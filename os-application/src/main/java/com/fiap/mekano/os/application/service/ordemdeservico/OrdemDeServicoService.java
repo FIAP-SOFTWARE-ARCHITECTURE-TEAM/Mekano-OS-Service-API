@@ -28,6 +28,7 @@ import com.fiap.mekano.os.domain.port.in.IniciarExecucaoCommand;
 import com.fiap.mekano.os.domain.port.in.OrdemDeServicoServicePort;
 import com.fiap.mekano.os.domain.port.out.CatalogoQueryPort;
 import com.fiap.mekano.os.domain.port.out.ClienteQueryPort;
+import com.fiap.mekano.os.domain.port.out.EstoquePort;
 import com.fiap.mekano.os.domain.port.out.EventPublisher;
 import com.fiap.mekano.os.domain.port.out.OrdemDeServicoRepositoryPort;
 import com.fiap.mekano.os.domain.port.out.VeiculoQueryPort;
@@ -55,17 +56,20 @@ public class OrdemDeServicoService implements OrdemDeServicoServicePort {
     private final ClienteQueryPort clienteQuery;
     private final VeiculoQueryPort veiculoQuery;
     private final CatalogoQueryPort catalogoQuery;
+    private final EstoquePort estoquePort;
 
     public OrdemDeServicoService(OrdemDeServicoRepositoryPort repository,
                                  EventPublisher eventPublisher,
                                  ClienteQueryPort clienteQuery,
                                  VeiculoQueryPort veiculoQuery,
-                                 CatalogoQueryPort catalogoQuery) {
+                                 CatalogoQueryPort catalogoQuery,
+                                 EstoquePort estoquePort) {
         this.repository = repository;
         this.eventPublisher = eventPublisher;
         this.clienteQuery = clienteQuery;
         this.veiculoQuery = veiculoQuery;
         this.catalogoQuery = catalogoQuery;
+        this.estoquePort = estoquePort;
     }
 
     @Override
@@ -170,6 +174,7 @@ public class OrdemDeServicoService implements OrdemDeServicoServicePort {
         OrdemDeServico os = findById(command.osUuid());
         StatusOS anterior = os.getStatus();
         os.finalizarExecucao(command.observacao());
+        consumirPecas(os);
 
         OrdemDeServico saved = repository.save(os);
         eventPublisher.publish(OSFinalizadaEvent.of(
@@ -209,6 +214,7 @@ public class OrdemDeServicoService implements OrdemDeServicoServicePort {
         }
         StatusOS anterior = os.getStatus();
         os.registrarAprovacaoOrcamento(orcamentoUuid);
+        reservarPecas(os);
 
         OrdemDeServico saved = repository.save(os);
         eventPublisher.publish(OsTransitionedEvent.of(
@@ -253,13 +259,32 @@ public class OrdemDeServicoService implements OrdemDeServicoServicePort {
 
     private OrdemDeServico cancelarInterno(OrdemDeServico os, String motivo) {
         StatusOS anterior = os.getStatus();
+        boolean tinhaReserva = anterior == StatusOS.AGUARDANDO_EXECUCAO || anterior == StatusOS.EM_EXECUCAO;
         os.cancelar(motivo);
+        if (tinhaReserva) {
+            liberarPecas(os);
+        }
         OrdemDeServico saved = repository.save(os);
         eventPublisher.publish(OSCanceladaEvent.of(
                 saved.getId(), saved.getOrcamentoUuid(), saved.getMotivoCancelamento()));
         eventPublisher.publish(OsTransitionedEvent.of(
                 saved.getId(), anterior, saved.getStatus(), saved.getMotivoCancelamento()));
         return saved;
+    }
+
+    private void reservarPecas(OrdemDeServico os) {
+        os.getItens().stream().filter(ItemOs::isPeca)
+                .forEach(item -> estoquePort.reservarPeca(os.getId(), item.getReferenciaUuid(), item.getQuantidade()));
+    }
+
+    private void consumirPecas(OrdemDeServico os) {
+        os.getItens().stream().filter(ItemOs::isPeca)
+                .forEach(item -> estoquePort.consumirPeca(os.getId(), item.getReferenciaUuid(), item.getQuantidade()));
+    }
+
+    private void liberarPecas(OrdemDeServico os) {
+        os.getItens().stream().filter(ItemOs::isPeca)
+                .forEach(item -> estoquePort.liberarReservaPeca(os.getId(), item.getReferenciaUuid(), item.getQuantidade()));
     }
 
     private void validarClienteEVeiculo(UUID clienteUuid, UUID veiculoUuid) {

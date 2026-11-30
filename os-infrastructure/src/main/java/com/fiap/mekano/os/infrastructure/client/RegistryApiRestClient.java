@@ -14,25 +14,25 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 
-/** REST Client somente-leitura para consultas ao monolito Mekano-API. */
-@Path("/api/v1")
-@RegisterRestClient(configKey = "mekano-api")
+/** REST Client somente-leitura para consultas ao Mekano-Registry-Service-API (/api/v4). */
+@Path("/api/v4")
+@RegisterRestClient(configKey = "registry-api")
 @RegisterClientHeaders(AuthorizationHeaderFactory.class)
-public interface MekanoApiRestClient {
+public interface RegistryApiRestClient {
 
     @GET
-    @Path("/clientes/{id}")
-    ClienteClientResponse getCliente(@PathParam("id") UUID id);
+    @Path("/clientes/{uuid}")
+    ClienteClientResponse getCliente(@PathParam("uuid") UUID uuid);
 
     @GET
-    @Path("/veiculos/{id}")
-    VeiculoClientResponse getVeiculo(@PathParam("id") UUID id);
+    @Path("/veiculos/{uuid}")
+    VeiculoClientResponse getVeiculo(@PathParam("uuid") UUID uuid);
 
     @GET
-    @Path("/servicos/{id}")
-    ServicoClientResponse getServico(@PathParam("id") UUID id);
+    @Path("/servicos/{uuid}")
+    ServicoClientResponse getServico(@PathParam("uuid") UUID uuid);
 
     @GET
-    @Path("/pecas/{id}")
-    PecaClientResponse getPeca(@PathParam("id") UUID id);
+    @Path("/pecas/{uuid}")
+    PecaClientResponse getPeca(@PathParam("uuid") UUID uuid);
 }

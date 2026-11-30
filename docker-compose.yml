@@ -4,7 +4,7 @@ services:
     container_name: mekano-os-postgres
     restart: unless-stopped
     ports:
-      - "5433:5432"   # 5433 para não conflitar com o Postgres do Mekano-API
+      - "${OS_DB_PORT:-5435}:5432"   # 5435 para não conflitar com Registry (5433) nem Supplies (5434)
     environment:
       POSTGRES_DB: mekano_os
       POSTGRES_USER: ${DB_USER:-mekano_os}
@@ -54,7 +54,8 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/mekano_os
       DB_USER: ${DB_USER:-mekano_os}
       DB_PASSWORD: ${DB_PASSWORD:-mekano_os}
-      MEKANO_API_URL: ${MEKANO_API_URL:-http://host.docker.internal:18080}
+      REGISTRY_URL: ${REGISTRY_URL:-http://host.docker.internal:18080}
+      SUPPLIES_URL: ${SUPPLIES_URL:-http://host.docker.internal:18080}
       AWS_ENDPOINT_OVERRIDE: http://localstack:4566
       AWS_REGION: ${AWS_REGION:-us-east-1}
       QUARKUS_SNS_AWS_CREDENTIALS_TYPE: static
