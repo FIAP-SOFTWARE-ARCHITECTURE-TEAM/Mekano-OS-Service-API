@@ -14,6 +14,12 @@ quarkus:
   analytics:
     disabled: true
 
+"%dev":
+  quarkus:
+    security:
+      auth:
+        enabled-in-dev-mode: false
+
 "%test":
   mp:
     jwt:
