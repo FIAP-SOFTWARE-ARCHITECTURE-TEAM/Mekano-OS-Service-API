@@ -13,3 +13,10 @@ quarkus:
       proactive: false
   analytics:
     disabled: true
+
+"%test":
+  mp:
+    jwt:
+      verify:
+        publickey:
+          location: publicKey.pem
