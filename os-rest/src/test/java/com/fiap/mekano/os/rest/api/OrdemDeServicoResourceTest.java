@@ -206,7 +206,19 @@ class OrdemDeServicoResourceTest {
                         {"motivo": "Cliente desistiu"}
                         """)
                 .when().put("/api/v1/os/{id}/cancelar", id)
-                .then().statusCode(200).body("status", equalTo("CANCELADA"));
+                .then().statusCode(200)
+                .body("status", equalTo("CANCELADA"))
+                .body("statusEntrega", equalTo("LIBERADA_PARA_ENTREGA"));
+
+        given()
+                .contentType(ContentType.JSON)
+                .body("""
+                        {"recebidoPor": "Cliente"}
+                        """)
+                .when().patch("/api/v1/os/{id}/entregar", id)
+                .then().statusCode(200)
+                .body("status", equalTo("CANCELADA"))
+                .body("statusEntrega", equalTo("ENTREGUE"));
 
         given().when().get("/api/v1/os/{id}", UUID.randomUUID())
                 .then().statusCode(404).contentType("application/problem+json");

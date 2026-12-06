@@ -29,13 +29,14 @@ class StatusOSTest {
 
     @ParameterizedTest
     @EnumSource(value = StatusOS.class, names = {"RECEBIDA", "EM_DIAGNOSTICO", "AGUARDANDO_APROVACAO",
-            "AGUARDANDO_EXECUCAO", "EM_EXECUCAO"})
-    void podeCancelarAteEmExecucao(StatusOS origem) {
+            "AGUARDANDO_EXECUCAO"})
+    void podeCancelarAteAguardandoExecucao(StatusOS origem) {
         assertThat(origem.podeTransicionarPara(StatusOS.CANCELADA)).isTrue();
     }
 
     @Test
-    void finalizadaNaoPodeSerCancelada() {
+    void emExecucaoEFinalizadaNaoPodemSerCanceladas() {
+        assertThat(StatusOS.EM_EXECUCAO.podeTransicionarPara(StatusOS.CANCELADA)).isFalse();
         assertThat(StatusOS.FINALIZADA.podeTransicionarPara(StatusOS.CANCELADA)).isFalse();
     }
 

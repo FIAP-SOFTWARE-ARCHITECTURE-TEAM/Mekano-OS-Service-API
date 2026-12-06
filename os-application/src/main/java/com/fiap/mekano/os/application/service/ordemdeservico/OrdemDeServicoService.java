@@ -199,8 +199,10 @@ public class OrdemDeServicoService implements OrdemDeServicoServicePort {
 
         OrdemDeServico saved = repository.save(os);
         eventPublisher.publish(OSEntregueEvent.of(saved.getId(), command.recebidoPor()));
-        eventPublisher.publish(OsTransitionedEvent.of(
-                saved.getId(), anterior, saved.getStatus(), "Entregue a " + saved.getRecebidoPor()));
+        if (anterior != saved.getStatus()) {
+            eventPublisher.publish(OsTransitionedEvent.of(
+                    saved.getId(), anterior, saved.getStatus(), "Entregue a " + saved.getRecebidoPor()));
+        }
         return saved;
     }
 
@@ -259,7 +261,7 @@ public class OrdemDeServicoService implements OrdemDeServicoServicePort {
 
     private OrdemDeServico cancelarInterno(OrdemDeServico os, String motivo) {
         StatusOS anterior = os.getStatus();
-        boolean tinhaReserva = anterior == StatusOS.AGUARDANDO_EXECUCAO || anterior == StatusOS.EM_EXECUCAO;
+        boolean tinhaReserva = anterior == StatusOS.AGUARDANDO_EXECUCAO;
         os.cancelar(motivo);
         if (tinhaReserva) {
             liberarPecas(os);

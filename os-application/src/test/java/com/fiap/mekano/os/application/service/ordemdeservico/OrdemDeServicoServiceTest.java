@@ -272,6 +272,7 @@ class OrdemDeServicoServiceTest {
 
         service.cancelar(new CancelarOSCommand(os.getId(), "Cliente desistiu"));
         assertThat(os.getStatus()).isEqualTo(StatusOS.CANCELADA);
+        assertThat(os.getStatusEntrega()).isEqualTo(StatusEntrega.LIBERADA_PARA_ENTREGA);
 
         // Reentrega de evento de reprovação após já cancelada deve ser no-op
         OrdemDeServico idempotente = service.cancelarPorOrcamento(os.getId(), "Expirado");
@@ -296,6 +297,7 @@ class OrdemDeServicoServiceTest {
 
         OrdemDeServico cancelada = service.cancelarPorOrcamento(os.getId(), "Orçamento reprovado");
         assertThat(cancelada.getStatus()).isEqualTo(StatusOS.CANCELADA);
+        assertThat(cancelada.getStatusEntrega()).isEqualTo(StatusEntrega.LIBERADA_PARA_ENTREGA);
         verify(eventPublisher, atLeastOnce()).publish(any(OSCanceladaEvent.class));
         verify(estoquePort, never()).liberarReservaPeca(any(), any(), org.mockito.ArgumentMatchers.anyLong());
     }
@@ -341,5 +343,21 @@ class OrdemDeServicoServiceTest {
 
         verify(repository, never()).save(any());
         verify(eventPublisher, never()).publish(any());
+    }
+
+    @Test
+    void entregarOsCanceladaMantemStatusCancelada() {
+        OrdemDeServico os = OrdemDeServico.create(CLIENTE, VEICULO, "Suspensão");
+        os.cancelar("Cliente desistiu");
+        when(repository.findById(os.getId())).thenReturn(Optional.of(os));
+        stubSaveRetornaProprio();
+
+        OrdemDeServico entregue = service.entregar(new EntregarOSCommand(os.getId(), "João"));
+
+        assertThat(entregue.getStatus()).isEqualTo(StatusOS.CANCELADA);
+        assertThat(entregue.getStatusEntrega()).isEqualTo(StatusEntrega.ENTREGUE);
+        assertThat(entregue.getRecebidoPor()).isEqualTo("João");
+        verify(eventPublisher).publish(any(OSEntregueEvent.class));
+        verify(eventPublisher, never()).publish(any(OsTransitionedEvent.class));
     }
 }

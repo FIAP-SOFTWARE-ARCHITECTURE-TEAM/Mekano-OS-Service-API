@@ -124,4 +124,17 @@ class OrdemDeServicoRepositoryImplTest {
         assertThat(repository.findById(recebida.getId())).isEmpty();
         assertThat(repository.countAll()).isEqualTo(1);
     }
+
+    @Test
+    @TestTransaction
+    void mutarInstanciaRetornadaPeloCacheNaoCorrompeCache() {
+        OrdemDeServico os = OrdemDeServico.create(UUID.randomUUID(), UUID.randomUUID(), "Teste cache");
+        OrdemDeServico salva = repository.save(os);
+
+        OrdemDeServico primeiraLeitura = repository.findById(salva.getId()).orElseThrow();
+        primeiraLeitura.iniciarDiagnostico(); // mutação em memória sem persistir
+
+        OrdemDeServico segundaLeitura = repository.findById(salva.getId()).orElseThrow();
+        assertThat(segundaLeitura.getStatus()).isEqualTo(StatusOS.RECEBIDA);
+    }
 }
