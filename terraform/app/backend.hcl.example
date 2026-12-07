@@ -1,0 +1,5 @@
+bucket         = "mekano-terraform-state"
+key            = "services/os-service/prod/app/terraform.tfstate"
+region         = "us-east-1"
+dynamodb_table = "mekano-terraform-locks"
+encrypt        = true

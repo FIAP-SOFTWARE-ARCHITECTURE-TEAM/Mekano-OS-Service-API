@@ -23,11 +23,11 @@ quarkus:
       connect-timeout: 2000
       read-timeout: 3000
   sns:
-    endpoint-override: ${AWS_ENDPOINT_OVERRIDE:http://localhost:4566}
+    endpoint-override: ${AWS_ENDPOINT_OVERRIDE:}
     aws:
       region: ${AWS_REGION:us-east-1}
   sqs:
-    endpoint-override: ${AWS_ENDPOINT_OVERRIDE:http://localhost:4566}
+    endpoint-override: ${AWS_ENDPOINT_OVERRIDE:}
     aws:
       region: ${AWS_REGION:us-east-1}
 
@@ -38,6 +38,13 @@ mekano:
     inbound-queue-url: ${OS_INBOUND_QUEUE_URL:}
     relay-enabled: ${OS_OUTBOX_RELAY_ENABLED:false}
     consumer-enabled: ${OS_SQS_CONSUMER_ENABLED:false}
+
+"%dev":
+  quarkus:
+    sns:
+      endpoint-override: ${AWS_ENDPOINT_OVERRIDE:http://localhost:4566}
+    sqs:
+      endpoint-override: ${AWS_ENDPOINT_OVERRIDE:http://localhost:4566}
 
 "%test":
   quarkus:

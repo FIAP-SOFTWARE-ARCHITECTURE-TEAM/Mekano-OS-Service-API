@@ -49,3 +49,14 @@ nb-configuration.xml
 privateKey*.pem
 **/privateKey.pem
 newman/report.xml
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+backend.hcl
+!backend.hcl.example
+*.tfplan
+crash.log

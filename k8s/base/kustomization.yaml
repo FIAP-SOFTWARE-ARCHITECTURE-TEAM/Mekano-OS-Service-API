@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: mekano
+
+labels:
+  - pairs:
+      app.kubernetes.io/name: mekano-os-service
+      app.kubernetes.io/part-of: mekano
+    includeSelectors: false
+
+resources:
+  - serviceaccount.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - hpa.yaml

@@ -1,0 +1,80 @@
+name: Infra Database (Terraform)
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Ambiente do banco de dados'
+        required: true
+        default: 'prod'
+        type: choice
+        options:
+          - dev
+          - hml
+          - prod
+      action:
+        description: 'Ação do Terraform'
+        required: true
+        default: 'plan'
+        type: choice
+        options:
+          - plan
+          - apply
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  DEPLOY_ENV: ${{ inputs.environment }}
+
+jobs:
+  database:
+    name: Terraform Database (${{ inputs.environment }} - ${{ inputs.action }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    defaults:
+      run:
+        working-directory: terraform/database
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.0'
+
+      - name: Terraform Init
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=services/os-service/${{ env.DEPLOY_ENV }}/database/terraform.tfstate" \
+            -backend-config="region=${{ env.AWS_REGION }}" \
+            -backend-config="dynamodb_table=${{ vars.TF_STATE_LOCK_TABLE }}" \
+            -backend-config="encrypt=true"
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Terraform Plan
+        run: |
+          VAR_FILE_FLAG=""
+          if [ -f "env/${{ env.DEPLOY_ENV }}.tfvars" ]; then
+            VAR_FILE_FLAG="-var-file=env/${{ env.DEPLOY_ENV }}.tfvars"
+          fi
+          terraform plan \
+            ${VAR_FILE_FLAG} \
+            -var="environment=${{ env.DEPLOY_ENV }}" \
+            -out=tfplan
+
+      - name: Terraform Apply
+        if: inputs.action == 'apply'
+        run: terraform apply -auto-approve tfplan
