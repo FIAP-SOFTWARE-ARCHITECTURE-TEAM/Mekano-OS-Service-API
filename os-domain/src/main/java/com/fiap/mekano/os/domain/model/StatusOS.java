@@ -25,7 +25,7 @@ public enum StatusOS {
             EM_DIAGNOSTICO, Set.of(AGUARDANDO_APROVACAO, CANCELADA),
             AGUARDANDO_APROVACAO, Set.of(AGUARDANDO_EXECUCAO, CANCELADA),
             AGUARDANDO_EXECUCAO, Set.of(EM_EXECUCAO, CANCELADA),
-            EM_EXECUCAO, Set.of(FINALIZADA, CANCELADA),
+            EM_EXECUCAO, Set.of(FINALIZADA),
             FINALIZADA, Set.of(ENTREGUE),
             ENTREGUE, Set.of(),
             CANCELADA, Set.of()

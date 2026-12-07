@@ -1,0 +1,4 @@
+aws_region       = "us-east-1"
+environment      = "prod"
+eks_cluster_name = "mekano-shared-eks"
+k8s_namespace    = "mekano"

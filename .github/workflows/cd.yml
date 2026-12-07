@@ -1,0 +1,186 @@
+name: CD
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Ambiente de deploy'
+        required: true
+        default: 'prod'
+        type: choice
+        options:
+          - dev
+          - hml
+          - prod
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/mekano-os-service
+  DEPLOY_ENV: ${{ inputs.environment || 'prod' }}
+  K8S_NAMESPACE: ${{ vars.K8S_NAMESPACE || 'mekano' }}
+
+jobs:
+  build-and-push:
+    name: Build & Push Docker Image
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set image tag
+        id: meta
+        run: echo "tag=${{ github.sha }}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: os-rest/src/main/docker/Dockerfile.jvm
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.tag }}
+            ${{ env.IMAGE_NAME }}:latest
+
+  infra-app:
+    name: Terraform AWS App (${{ env.DEPLOY_ENV }})
+    runs-on: ubuntu-latest
+    environment: ${{ env.DEPLOY_ENV }}
+    outputs:
+      irsa_role_arn: ${{ steps.tf_outputs.outputs.irsa_role_arn }}
+      sns_topic_arn: ${{ steps.tf_outputs.outputs.sns_topic_arn }}
+      sqs_inbound_queue_url: ${{ steps.tf_outputs.outputs.sqs_inbound_queue_url }}
+    defaults:
+      run:
+        working-directory: terraform/app
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.0'
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=services/os-service/${{ env.DEPLOY_ENV }}/app/terraform.tfstate" \
+            -backend-config="region=${{ env.AWS_REGION }}" \
+            -backend-config="dynamodb_table=${{ vars.TF_STATE_LOCK_TABLE }}" \
+            -backend-config="encrypt=true"
+
+      - name: Terraform Apply (SNS, SQS, IRSA)
+        run: |
+          VAR_FILE_FLAG=""
+          if [ -f "env/${{ env.DEPLOY_ENV }}.tfvars" ]; then
+            VAR_FILE_FLAG="-var-file=env/${{ env.DEPLOY_ENV }}.tfvars"
+          fi
+          terraform apply -auto-approve \
+            ${VAR_FILE_FLAG} \
+            -var="environment=${{ env.DEPLOY_ENV }}" \
+            -var="eks_cluster_name=${{ vars.EKS_CLUSTER_NAME }}" \
+            -var="k8s_namespace=${{ env.K8S_NAMESPACE }}"
+
+      - name: Export Terraform Outputs
+        id: tf_outputs
+        run: |
+          echo "irsa_role_arn=$(terraform output -raw irsa_role_arn)" >> "$GITHUB_OUTPUT"
+          echo "sns_topic_arn=$(terraform output -raw sns_topic_arn)" >> "$GITHUB_OUTPUT"
+          echo "sqs_inbound_queue_url=$(terraform output -raw sqs_inbound_queue_url)" >> "$GITHUB_OUTPUT"
+
+  deploy-k8s:
+    name: Deploy to EKS (${{ env.DEPLOY_ENV }})
+    needs: [build-and-push, infra-app]
+    runs-on: ubuntu-latest
+    environment: ${{ env.DEPLOY_ENV }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: |
+          aws eks update-kubeconfig \
+            --name "${{ vars.EKS_CLUSTER_NAME }}" \
+            --region "${{ env.AWS_REGION }}"
+
+      - name: Sync Secret from AWS Secrets Manager
+        env:
+          JWT_PUBLIC_KEY_PEM: ${{ secrets.JWT_PUBLIC_KEY_PEM }}
+        run: |
+          SECRET_JSON=$(aws secretsmanager get-secret-value \
+            --secret-id "mekano/${{ env.DEPLOY_ENV }}/mekano-os-service/db" \
+            --query SecretString \
+            --output text)
+          DB_URL=$(echo "$SECRET_JSON" | jq -r '.jdbc_url')
+          DB_USER=$(echo "$SECRET_JSON" | jq -r '.username')
+          DB_PASSWORD=$(echo "$SECRET_JSON" | jq -r '.password')
+          printf '%s' "$JWT_PUBLIC_KEY_PEM" > /tmp/publicKey.pem
+
+          kubectl create secret generic mekano-os-service-secret \
+            --namespace "${{ env.K8S_NAMESPACE }}" \
+            --from-literal=DB_URL="$DB_URL" \
+            --from-literal=DB_USER="$DB_USER" \
+            --from-literal=DB_PASSWORD="$DB_PASSWORD" \
+            --from-file=publicKey.pem=/tmp/publicKey.pem \
+            --dry-run=client -o yaml | kubectl apply -f -
+          rm -f /tmp/publicKey.pem
+
+      - name: Apply Kustomize manifests
+        run: |
+          TARGET_DIR="k8s/base"
+          if [ -d "k8s/overlays/${{ env.DEPLOY_ENV }}" ]; then
+            TARGET_DIR="k8s/overlays/${{ env.DEPLOY_ENV }}"
+          fi
+
+          kubectl apply -k "$TARGET_DIR"
+
+          kubectl annotate serviceaccount mekano-os-service \
+            --namespace "${{ env.K8S_NAMESPACE }}" \
+            --overwrite \
+            "eks.amazonaws.com/role-arn=${{ needs.infra-app.outputs.irsa_role_arn }}"
+
+          kubectl patch configmap mekano-os-service-config \
+            --namespace "${{ env.K8S_NAMESPACE }}" \
+            --type merge \
+            -p "{\"data\":{\"AWS_REGION\":\"${{ env.AWS_REGION }}\",\"OS_EVENTS_TOPIC_ARN\":\"${{ needs.infra-app.outputs.sns_topic_arn }}\",\"OS_INBOUND_QUEUE_URL\":\"${{ needs.infra-app.outputs.sqs_inbound_queue_url }}\"}}"
+
+          kubectl set image deployment/mekano-os-service \
+            --namespace "${{ env.K8S_NAMESPACE }}" \
+            mekano-os-service="${{ env.IMAGE_NAME }}:${{ needs.build-and-push.outputs.image_tag }}"
+
+          kubectl rollout status deployment/mekano-os-service \
+            --namespace "${{ env.K8S_NAMESPACE }}" \
+            --timeout=180s

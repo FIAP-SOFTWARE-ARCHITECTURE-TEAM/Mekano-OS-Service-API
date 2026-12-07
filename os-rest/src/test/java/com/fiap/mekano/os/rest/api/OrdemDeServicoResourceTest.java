@@ -18,6 +18,7 @@ import com.fiap.mekano.os.domain.port.in.OrdemDeServicoServicePort;
 import com.fiap.mekano.os.domain.port.out.CatalogoQueryPort;
 import com.fiap.mekano.os.domain.port.out.CatalogoQueryPort.CatalogoItemSnapshot;
 import com.fiap.mekano.os.domain.port.out.ClienteQueryPort;
+import com.fiap.mekano.os.domain.port.out.EstoquePort;
 import com.fiap.mekano.os.domain.port.out.VeiculoQueryPort;
 
 import io.quarkus.test.InjectMock;
@@ -43,6 +44,9 @@ class OrdemDeServicoResourceTest {
 
     @InjectMock
     CatalogoQueryPort catalogoQuery;
+
+    @InjectMock
+    EstoquePort estoquePort;
 
     @Inject
     OrdemDeServicoServicePort osService;
@@ -202,7 +206,19 @@ class OrdemDeServicoResourceTest {
                         {"motivo": "Cliente desistiu"}
                         """)
                 .when().put("/api/v1/os/{id}/cancelar", id)
-                .then().statusCode(200).body("status", equalTo("CANCELADA"));
+                .then().statusCode(200)
+                .body("status", equalTo("CANCELADA"))
+                .body("statusEntrega", equalTo("LIBERADA_PARA_ENTREGA"));
+
+        given()
+                .contentType(ContentType.JSON)
+                .body("""
+                        {"recebidoPor": "Cliente"}
+                        """)
+                .when().patch("/api/v1/os/{id}/entregar", id)
+                .then().statusCode(200)
+                .body("status", equalTo("CANCELADA"))
+                .body("statusEntrega", equalTo("ENTREGUE"));
 
         given().when().get("/api/v1/os/{id}", UUID.randomUUID())
                 .then().statusCode(404).contentType("application/problem+json");

@@ -6,5 +6,5 @@ import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record PecaClientResponse(UUID id, String descricao, BigDecimal valorUnitario, Boolean isActive) {
+public record PecaClientResponse(UUID uuid, String descricao, BigDecimal valorUnitario, Boolean isActive) {
 }

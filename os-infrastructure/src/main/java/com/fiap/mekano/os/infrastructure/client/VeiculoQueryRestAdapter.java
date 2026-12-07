@@ -17,9 +17,9 @@ import jakarta.ws.rs.WebApplicationException;
 @ApplicationScoped
 public class VeiculoQueryRestAdapter implements VeiculoQueryPort {
 
-    private final MekanoApiRestClient client;
+    private final RegistryApiRestClient client;
 
-    public VeiculoQueryRestAdapter(@RestClient MekanoApiRestClient client) {
+    public VeiculoQueryRestAdapter(@RestClient RegistryApiRestClient client) {
         this.client = client;
     }
 

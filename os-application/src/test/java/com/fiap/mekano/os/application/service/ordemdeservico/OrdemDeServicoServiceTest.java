@@ -47,6 +47,7 @@ import com.fiap.mekano.os.domain.port.in.IniciarExecucaoCommand;
 import com.fiap.mekano.os.domain.port.out.CatalogoQueryPort;
 import com.fiap.mekano.os.domain.port.out.CatalogoQueryPort.CatalogoItemSnapshot;
 import com.fiap.mekano.os.domain.port.out.ClienteQueryPort;
+import com.fiap.mekano.os.domain.port.out.EstoquePort;
 import com.fiap.mekano.os.domain.port.out.EventPublisher;
 import com.fiap.mekano.os.domain.port.out.OrdemDeServicoRepositoryPort;
 import com.fiap.mekano.os.domain.port.out.VeiculoQueryPort;
@@ -71,6 +72,8 @@ class OrdemDeServicoServiceTest {
     VeiculoQueryPort veiculoQuery;
     @Mock
     CatalogoQueryPort catalogoQuery;
+    @Mock
+    EstoquePort estoquePort;
 
     @InjectMocks
     OrdemDeServicoService service;
@@ -269,6 +272,7 @@ class OrdemDeServicoServiceTest {
 
         service.cancelar(new CancelarOSCommand(os.getId(), "Cliente desistiu"));
         assertThat(os.getStatus()).isEqualTo(StatusOS.CANCELADA);
+        assertThat(os.getStatusEntrega()).isEqualTo(StatusEntrega.LIBERADA_PARA_ENTREGA);
 
         // Reentrega de evento de reprovação após já cancelada deve ser no-op
         OrdemDeServico idempotente = service.cancelarPorOrcamento(os.getId(), "Expirado");
@@ -293,7 +297,39 @@ class OrdemDeServicoServiceTest {
 
         OrdemDeServico cancelada = service.cancelarPorOrcamento(os.getId(), "Orçamento reprovado");
         assertThat(cancelada.getStatus()).isEqualTo(StatusOS.CANCELADA);
+        assertThat(cancelada.getStatusEntrega()).isEqualTo(StatusEntrega.LIBERADA_PARA_ENTREGA);
         verify(eventPublisher, atLeastOnce()).publish(any(OSCanceladaEvent.class));
+        verify(estoquePort, never()).liberarReservaPeca(any(), any(), org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test
+    void reservaConsumoELiberacaoDePecasNoEstoque() {
+        OrdemDeServico os = OrdemDeServico.create(CLIENTE, VEICULO, "Freio");
+        os.iniciarDiagnostico();
+        os.adicionarItem(ItemOs.create(PECA, TipoItemOs.PECA, "Pastilha", new BigDecimal("100.00"), 2L));
+        os.adicionarItem(ItemOs.create(SERVICO, TipoItemOs.SERVICO, "Mão de obra", new BigDecimal("80.00"), 1L));
+        os.finalizarDiagnostico();
+
+        when(repository.findById(os.getId())).thenReturn(Optional.of(os));
+        stubSaveRetornaProprio();
+
+        service.registrarAprovacaoOrcamento(os.getId(), ORCAMENTO);
+        verify(estoquePort).reservarPeca(os.getId(), PECA, 2L);
+
+        service.iniciarExecucao(new IniciarExecucaoCommand(os.getId(), MECANICO, "ok"));
+        service.finalizarExecucao(new FinalizarExecucaoCommand(os.getId(), "ok"));
+        verify(estoquePort).consumirPeca(os.getId(), PECA, 2L);
+
+        // Cancelamento após aprovação libera reserva
+        OrdemDeServico aprovada = OrdemDeServico.create(CLIENTE, VEICULO, "Freio");
+        aprovada.iniciarDiagnostico();
+        aprovada.adicionarItem(ItemOs.create(PECA, TipoItemOs.PECA, "Pastilha", new BigDecimal("100.00"), 3L));
+        aprovada.finalizarDiagnostico();
+        aprovada.registrarAprovacaoOrcamento(ORCAMENTO);
+        when(repository.findById(aprovada.getId())).thenReturn(Optional.of(aprovada));
+
+        service.cancelar(new CancelarOSCommand(aprovada.getId(), "Desistência"));
+        verify(estoquePort).liberarReservaPeca(aprovada.getId(), PECA, 3L);
     }
 
     @Test
@@ -307,5 +343,21 @@ class OrdemDeServicoServiceTest {
 
         verify(repository, never()).save(any());
         verify(eventPublisher, never()).publish(any());
+    }
+
+    @Test
+    void entregarOsCanceladaMantemStatusCancelada() {
+        OrdemDeServico os = OrdemDeServico.create(CLIENTE, VEICULO, "Suspensão");
+        os.cancelar("Cliente desistiu");
+        when(repository.findById(os.getId())).thenReturn(Optional.of(os));
+        stubSaveRetornaProprio();
+
+        OrdemDeServico entregue = service.entregar(new EntregarOSCommand(os.getId(), "João"));
+
+        assertThat(entregue.getStatus()).isEqualTo(StatusOS.CANCELADA);
+        assertThat(entregue.getStatusEntrega()).isEqualTo(StatusEntrega.ENTREGUE);
+        assertThat(entregue.getRecebidoPor()).isEqualTo("João");
+        verify(eventPublisher).publish(any(OSEntregueEvent.class));
+        verify(eventPublisher, never()).publish(any(OsTransitionedEvent.class));
     }
 }

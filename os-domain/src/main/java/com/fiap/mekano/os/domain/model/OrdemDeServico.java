@@ -100,6 +100,15 @@ public class OrdemDeServico {
                 .build();
     }
 
+    /** Retorna uma cópia isolada da OS para evitar mutação compartilhada (ex.: objetos em cache). */
+    public OrdemDeServico copy() {
+        return reconstitute(
+                id, clienteUuid, veiculoUuid, descricaoProblema, status, statusEntrega,
+                motivoCancelamento, orcamentoUuid, dataAprovacao, mecanicoUuid,
+                execucaoIniciadaEm, execucaoFinalizadaEm, observacaoExecucao,
+                entregueEm, recebidoPor, createdAt, version, itens);
+    }
+
     // ───────────── Dados cadastrais e itens ─────────────
 
     /** Atualiza os dados cadastrais. Permitido apenas em {@code RECEBIDA}. */
@@ -192,15 +201,22 @@ public class OrdemDeServico {
     }
 
     /**
-     * Cancela a OS (qualquer status não terminal, até {@code EM_EXECUCAO}). Usado em
+     * Cancela a OS (qualquer status não terminal, até {@code AGUARDANDO_EXECUCAO}). Usado em
      * cancelamento manual, orçamento reprovado ou expirado.
+     * Libera a entrega do veículo ({@link StatusEntrega#LIBERADA_PARA_ENTREGA}).
      */
     public void cancelar(String motivo) {
         if (motivo == null || motivo.isBlank()) {
             throw AppException.badRequest(Messages.get("os.cancelamento.motivo.required"));
         }
+        if (status == StatusOS.EM_EXECUCAO) {
+            throw AppException.unprocessable(Messages.get("os.cancelamento.em.execucao"));
+        }
         transicionar(StatusOS.CANCELADA);
         this.motivoCancelamento = motivo.strip();
+        if (statusEntrega.podeTransicionarPara(StatusEntrega.LIBERADA_PARA_ENTREGA)) {
+            this.statusEntrega = StatusEntrega.LIBERADA_PARA_ENTREGA;
+        }
     }
 
     /**
@@ -217,18 +233,25 @@ public class OrdemDeServico {
         this.statusEntrega = StatusEntrega.LIBERADA_PARA_ENTREGA;
     }
 
-    /** {@code FINALIZADA → ENTREGUE}. Exige entrega liberada (pagamento confirmado). */
+    /**
+     * Registra a entrega do veículo.
+     * {@code FINALIZADA → ENTREGUE} (exige entrega liberada por pagamento confirmado).
+     * Em OS {@code CANCELADA} com entrega liberada, atualiza apenas o status da entrega para
+     * {@code ENTREGUE}, mantendo o status da OS como {@code CANCELADA}.
+     */
     public void entregar(String recebidoPor) {
         if (recebidoPor == null || recebidoPor.isBlank()) {
             throw AppException.badRequest(Messages.get("os.entrega.recebedor.required"));
         }
-        if (status != StatusOS.FINALIZADA) {
+        if (status != StatusOS.FINALIZADA && status != StatusOS.CANCELADA) {
             throw AppException.unprocessable(Messages.get("os.transicao.invalida", status, StatusOS.ENTREGUE));
         }
         if (!statusEntrega.podeTransicionarPara(StatusEntrega.ENTREGUE)) {
             throw AppException.unprocessable(Messages.get("os.entrega.nao.liberada", statusEntrega));
         }
-        transicionar(StatusOS.ENTREGUE);
+        if (status == StatusOS.FINALIZADA) {
+            transicionar(StatusOS.ENTREGUE);
+        }
         this.statusEntrega = StatusEntrega.ENTREGUE;
         this.entregueEm = LocalDateTime.now();
         this.recebidoPor = recebidoPor.strip();

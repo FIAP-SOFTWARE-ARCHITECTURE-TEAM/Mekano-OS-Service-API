@@ -19,9 +19,9 @@ import jakarta.ws.rs.WebApplicationException;
 @ApplicationScoped
 public class CatalogoQueryRestAdapter implements CatalogoQueryPort {
 
-    private final MekanoApiRestClient client;
+    private final RegistryApiRestClient client;
 
-    public CatalogoQueryRestAdapter(@RestClient MekanoApiRestClient client) {
+    public CatalogoQueryRestAdapter(@RestClient RegistryApiRestClient client) {
         this.client = client;
     }
 
@@ -47,7 +47,7 @@ public class CatalogoQueryRestAdapter implements CatalogoQueryPort {
                 return Optional.empty();
             }
             return Optional.of(new CatalogoItemSnapshot(
-                    p.id(), TipoItemOs.PECA, p.descricao(), p.valorUnitario(), Boolean.TRUE.equals(p.isActive())));
+                    p.uuid(), TipoItemOs.PECA, p.descricao(), p.valorUnitario(), Boolean.TRUE.equals(p.isActive())));
         } catch (WebApplicationException e) {
             if (e.getResponse() != null && e.getResponse().getStatus() == 404) {
                 return Optional.empty();
@@ -68,7 +68,7 @@ public class CatalogoQueryRestAdapter implements CatalogoQueryPort {
             }
             String descricao = s.nome() != null && !s.nome().isBlank() ? s.nome() : s.descricao();
             return Optional.of(new CatalogoItemSnapshot(
-                    s.id(), TipoItemOs.SERVICO, descricao, s.valor(), Boolean.TRUE.equals(s.isActive())));
+                    s.uuid(), TipoItemOs.SERVICO, descricao, s.valorUnitario(), Boolean.TRUE.equals(s.isActive())));
         } catch (WebApplicationException e) {
             if (e.getResponse() != null && e.getResponse().getStatus() == 404) {
                 return Optional.empty();

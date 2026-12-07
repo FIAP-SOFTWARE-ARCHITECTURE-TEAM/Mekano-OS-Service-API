@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mekano-os-service-config
+data:
+  QUARKUS_PROFILE: "prod"
+  AWS_REGION: "us-east-1"
+  REGISTRY_URL: "http://mekano-registry-service.mekano.svc.cluster.local"
+  SUPPLIES_URL: "http://mekano-supplies-service.mekano.svc.cluster.local"
+  OS_EVENTS_TOPIC_ARN: "REPLACE_WITH_SNS_TOPIC_ARN"
+  OS_INBOUND_QUEUE_URL: "REPLACE_WITH_SQS_QUEUE_URL"
+  OS_OUTBOX_RELAY_ENABLED: "true"
+  OS_SQS_CONSUMER_ENABLED: "true"
+  JWT_PUBLIC_KEY_LOCATION: "file:///deployments/certs/publicKey.pem"

@@ -24,7 +24,6 @@ import com.fiap.mekano.os.infrastructure.mapper.OrdemDeServicoEntityMapper;
 
 import io.quarkus.cache.Cache;
 import io.quarkus.cache.CacheName;
-import io.quarkus.cache.CacheResult;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -84,10 +83,12 @@ public class OrdemDeServicoRepositoryImpl implements OrdemDeServicoRepositoryPor
 
     @Override
     @Retry(maxRetries = 3)
-    @CacheResult(cacheName = CacheNames.ORDENS_SERVICO)
     public Optional<OrdemDeServico> findById(UUID id) {
-        return panacheRepository.find("uuid = ?1 AND isActive = ?2", id, true)
-                .firstResultOptional().map(mapper::toDomain);
+        Optional<OrdemDeServico> cached = cache.get(id, key ->
+                panacheRepository.find("uuid = ?1 AND isActive = ?2", key, true)
+                        .firstResultOptional().map(mapper::toDomain))
+                .await().indefinitely();
+        return cached.map(OrdemDeServico::copy);
     }
 
     @Override

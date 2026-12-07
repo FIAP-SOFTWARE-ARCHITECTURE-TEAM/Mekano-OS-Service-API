@@ -13,3 +13,16 @@ quarkus:
       proactive: false
   analytics:
     disabled: true
+
+"%dev":
+  quarkus:
+    security:
+      auth:
+        enabled-in-dev-mode: false
+
+"%test":
+  mp:
+    jwt:
+      verify:
+        publickey:
+          location: publicKey.pem

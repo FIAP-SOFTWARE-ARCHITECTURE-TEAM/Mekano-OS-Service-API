@@ -212,17 +212,42 @@ class OrdemDeServicoTest {
         os.cancelar(" cliente desistiu ");
 
         assertThat(os.getStatus()).isEqualTo(StatusOS.CANCELADA);
+        assertThat(os.getStatusEntrega()).isEqualTo(StatusEntrega.LIBERADA_PARA_ENTREGA);
         assertThat(os.getMotivoCancelamento()).isEqualTo("cliente desistiu");
         assertStatus(os::iniciarDiagnostico, 422);
         assertStatus(() -> os.cancelar("outra"), 422);
-        assertStatus(() -> os.entregar("João"), 422);
     }
 
     @Test
-    void cancelarExigeMotivoENaoPermiteFinalizada() {
+    void cancelarOsRecemCriadaLiberaEntregaEEntregarMantemStatusCancelada() {
+        OrdemDeServico os = nova();
+        os.cancelar("cliente desistiu");
+
+        assertThat(os.getStatus()).isEqualTo(StatusOS.CANCELADA);
+        assertThat(os.getStatusEntrega()).isEqualTo(StatusEntrega.LIBERADA_PARA_ENTREGA);
+
+        os.entregar(" João ");
+        assertThat(os.getStatus()).isEqualTo(StatusOS.CANCELADA);
+        assertThat(os.getStatusEntrega()).isEqualTo(StatusEntrega.ENTREGUE);
+        assertThat(os.getRecebidoPor()).isEqualTo("João");
+        assertThat(os.getEntregueEm()).isNotNull();
+
+        assertStatus(() -> os.entregar("Maria"), 422);
+    }
+
+    @Test
+    void cancelarExigeMotivoENaoPermiteEmExecucaoOuFinalizada() {
         assertStatus(() -> nova().cancelar(" "), 400);
         assertStatus(() -> nova().cancelar(null), 400);
         assertStatus(() -> finalizada().cancelar("tarde demais"), 422);
+
+        OrdemDeServico emExecucao = aguardandoExecucao();
+        emExecucao.iniciarExecucao(MECANICO, "iniciado");
+        assertThatThrownBy(() -> emExecucao.cancelar("cliente desistiu"))
+                .isInstanceOf(AppException.class)
+                .hasMessage("Execução em andamento, a OS não pode ser cancelada.")
+                .extracting(e -> ((AppException) e).getStatus())
+                .isEqualTo(422);
     }
 
     // ── entrega ──

@@ -5,5 +5,5 @@ import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record ClienteClientResponse(UUID id, Boolean isActive) {
+public record ClienteClientResponse(UUID uuid, Boolean isActive) {
 }
