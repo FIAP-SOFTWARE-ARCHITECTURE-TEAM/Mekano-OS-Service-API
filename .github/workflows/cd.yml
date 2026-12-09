@@ -61,9 +61,9 @@ jobs:
             ${{ env.IMAGE_NAME }}:latest
 
   infra-app:
-    name: Terraform AWS App (${{ env.DEPLOY_ENV }})
+    name: Terraform AWS App (${{ inputs.environment || 'prod' }})
     runs-on: ubuntu-latest
-    environment: ${{ env.DEPLOY_ENV }}
+    environment: ${{ inputs.environment || 'prod' }}
     outputs:
       irsa_role_arn: ${{ steps.tf_outputs.outputs.irsa_role_arn }}
       sns_topic_arn: ${{ steps.tf_outputs.outputs.sns_topic_arn }}
@@ -116,10 +116,10 @@ jobs:
           echo "sqs_inbound_queue_url=$(terraform output -raw sqs_inbound_queue_url)" >> "$GITHUB_OUTPUT"
 
   deploy-k8s:
-    name: Deploy to EKS (${{ env.DEPLOY_ENV }})
+    name: Deploy to EKS (${{ inputs.environment || 'prod' }})
     needs: [build-and-push, infra-app]
     runs-on: ubuntu-latest
-    environment: ${{ env.DEPLOY_ENV }}
+    environment: ${{ inputs.environment || 'prod' }}
 
     steps:
       - uses: actions/checkout@v4
