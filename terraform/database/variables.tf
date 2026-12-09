@@ -79,7 +79,7 @@ variable "db_allocated_storage" {
 variable "db_max_allocated_storage" {
   description = "Limite máximo de autoscaling de disco do RDS em GB."
   type        = number
-  default     = 100
+  default     = 10
 }
 
 variable "db_multi_az" {
