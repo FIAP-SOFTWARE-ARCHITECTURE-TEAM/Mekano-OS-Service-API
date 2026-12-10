@@ -33,6 +33,7 @@ variable "environment" {
 variable "vpc_name" {
   description = "Valor da tag Name da VPC compartilhada."
   type        = string
+  default     = "mekano-vpc"
 }
 
 variable "private_subnet_tags" {

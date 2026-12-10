@@ -71,10 +71,12 @@ jobs:
             VAR_FILE_FLAG="-var-file=env/${{ env.DEPLOY_ENV }}.tfvars"
           fi
           terraform plan \
+            -input=false \
             ${VAR_FILE_FLAG} \
             -var="environment=${{ env.DEPLOY_ENV }}" \
+            -var="vpc_name=${{ vars.VPC_NAME || 'mekano-vpc' }}" \
             -out=tfplan
 
       - name: Terraform Apply
         if: inputs.action == 'apply'
-        run: terraform apply -auto-approve tfplan
+        run: terraform apply -input=false -auto-approve tfplan
