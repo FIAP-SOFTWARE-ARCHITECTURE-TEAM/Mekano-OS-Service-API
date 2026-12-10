@@ -98,7 +98,7 @@ variable "db_backup_retention_period" {
 variable "db_deletion_protection" {
   description = "Proteção contra exclusão acidental do RDS."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "db_skip_final_snapshot" {

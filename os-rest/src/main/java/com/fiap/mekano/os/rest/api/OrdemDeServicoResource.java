@@ -66,7 +66,7 @@ public class OrdemDeServicoResource {
 
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
-    @RolesAllowed({ "admin", "atendente" })
+    //@RolesAllowed({ "admin", "atendente" })
     @Operation(summary = "Criar nova OS")
     @APIResponse(responseCode = "201", description = "OS criada com sucesso")
     public Response create(@NotNull @Valid CreateOrdemDeServicoRequest request, @Context UriInfo uriInfo) {
@@ -77,7 +77,7 @@ public class OrdemDeServicoResource {
     }
 
     @GET
-    @RolesAllowed({ "admin", "atendente", "mecanico" })
+    //@RolesAllowed({ "admin", "atendente", "mecanico" })
     @Operation(summary = "Listar OS (paginado)")
     public Response listAll(
             @QueryParam("page") @DefaultValue("0") int page,
@@ -91,7 +91,7 @@ public class OrdemDeServicoResource {
 
     @GET
     @Path("/filtro")
-    @RolesAllowed({ "admin", "atendente", "mecanico" })
+    //@RolesAllowed({ "admin", "atendente", "mecanico" })
     @Operation(summary = "Listar OS com filtros ordenadas por prioridade de status")
     public Response findAllWithFilters(
             @QueryParam("status") StatusOS status,
@@ -110,7 +110,7 @@ public class OrdemDeServicoResource {
 
     @GET
     @Path("/tempo-medio")
-    @RolesAllowed({ "admin", "atendente" })
+    //@RolesAllowed({ "admin", "atendente" })
     @Operation(summary = "Tempo médio de execução de OS com breakdown por mecânico")
     public Response getTempoMedio(
             @QueryParam("dataInicio") LocalDate dataInicio,
