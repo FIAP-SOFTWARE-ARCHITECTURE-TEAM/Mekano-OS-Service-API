@@ -1,8 +1,8 @@
 aws_region  = "us-east-1"
 environment = "prod"
-vpc_name    = "mekano-shared-vpc"
+vpc_name    = "mekano-vpc"
 private_subnet_tags = {
-  Tier = "private"
+  "kubernetes.io/role/internal-elb" = "1"
 }
 
 db_instance_class          = "db.t4g.micro"

@@ -40,7 +40,7 @@ variable "private_subnet_tags" {
   description = "Mapa de tags para localizar as subnets privadas/banco na VPC compartilhada."
   type        = map(string)
   default = {
-    Tier = "private"
+    "kubernetes.io/role/internal-elb" = "1"
   }
 }
 
@@ -80,7 +80,7 @@ variable "db_allocated_storage" {
 variable "db_max_allocated_storage" {
   description = "Limite máximo de autoscaling de disco do RDS em GB."
   type        = number
-  default     = 10
+  default     = 100
 }
 
 variable "db_multi_az" {
