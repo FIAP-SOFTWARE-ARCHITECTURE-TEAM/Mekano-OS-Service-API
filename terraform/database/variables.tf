@@ -102,7 +102,7 @@ variable "db_deletion_protection" {
 }
 
 variable "db_skip_final_snapshot" {
-  description = "Pular snapshot final ao destruir o RDS (usar true apenas em dev/testes)."
+  description = "Pular snapshot final ao destruir o RDS."
   type        = bool
-  default     = false
+  default     = true
 }
