@@ -66,7 +66,7 @@ public class OrdemDeServicoResource {
 
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
-    @RolesAllowed({ "admin", "atendente" })
+    //@RolesAllowed({ "admin", "atendente" })
     @Operation(summary = "Criar nova OS")
     @APIResponse(responseCode = "201", description = "OS criada com sucesso")
     public Response create(@NotNull @Valid CreateOrdemDeServicoRequest request, @Context UriInfo uriInfo) {
@@ -77,7 +77,7 @@ public class OrdemDeServicoResource {
     }
 
     @GET
-    @RolesAllowed({ "admin", "atendente", "mecanico" })
+    //@RolesAllowed({ "admin", "atendente", "mecanico" })
     @Operation(summary = "Listar OS (paginado)")
     public Response listAll(
             @QueryParam("page") @DefaultValue("0") int page,
@@ -91,7 +91,7 @@ public class OrdemDeServicoResource {
 
     @GET
     @Path("/filtro")
-    @RolesAllowed({ "admin", "atendente", "mecanico" })
+    //@RolesAllowed({ "admin", "atendente", "mecanico" })
     @Operation(summary = "Listar OS com filtros ordenadas por prioridade de status")
     public Response findAllWithFilters(
             @QueryParam("status") StatusOS status,
@@ -110,7 +110,7 @@ public class OrdemDeServicoResource {
 
     @GET
     @Path("/tempo-medio")
-    @RolesAllowed({ "admin", "atendente" })
+    //@RolesAllowed({ "admin", "atendente" })
     @Operation(summary = "Tempo médio de execução de OS com breakdown por mecânico")
     public Response getTempoMedio(
             @QueryParam("dataInicio") LocalDate dataInicio,
@@ -132,7 +132,7 @@ public class OrdemDeServicoResource {
 
     @GET
     @Path("/{id}")
-    @RolesAllowed({ "admin", "atendente", "mecanico" })
+    //@RolesAllowed({ "admin", "atendente", "mecanico" })
     @Operation(summary = "Buscar OS por ID")
     public Response getById(@PathParam("id") UUID id) {
         return Response.ok(mapper.toResponse(osService.findById(id))).build();
@@ -141,7 +141,7 @@ public class OrdemDeServicoResource {
     @PUT
     @Path("/{id}")
     @Consumes(MediaType.APPLICATION_JSON)
-    @RolesAllowed({ "admin", "atendente" })
+    //@RolesAllowed({ "admin", "atendente" })
     @Operation(summary = "Atualizar dados da OS (permitido apenas em RECEBIDA)")
     public Response update(@PathParam("id") UUID id, @NotNull @Valid CreateOrdemDeServicoRequest request) {
         OrdemDeServico os = osService.update(id, mapper.toCommand(request));
@@ -150,7 +150,7 @@ public class OrdemDeServicoResource {
 
     @PUT
     @Path("/{id}/iniciar-diagnostico")
-    @RolesAllowed({ "mecanico", "admin" })
+    //@RolesAllowed({ "mecanico", "admin" })
     @Operation(summary = "Iniciar diagnóstico da OS")
     public Response iniciarDiagnostico(@PathParam("id") UUID id) {
         return Response.ok(mapper.toResponse(osService.iniciarDiagnostico(id))).build();
@@ -159,7 +159,7 @@ public class OrdemDeServicoResource {
     @PUT
     @Path("/{id}/finalizar-diagnostico")
     @Consumes(MediaType.APPLICATION_JSON)
-    @RolesAllowed({ "mecanico", "admin" })
+    //@RolesAllowed({ "mecanico", "admin" })
     @Operation(summary = "Finalizar diagnóstico e publicar evento para Orçamento")
     public Response finalizarDiagnostico(@PathParam("id") UUID id, @NotNull @Valid FinalizarDiagnosticoRequest request) {
         var command = new FinalizarDiagnosticoCommand(
@@ -170,7 +170,7 @@ public class OrdemDeServicoResource {
     @PUT
     @Path("/{id}/iniciar-execucao")
     @Consumes(MediaType.APPLICATION_JSON)
-    @RolesAllowed({ "mecanico", "admin" })
+    //@RolesAllowed({ "mecanico", "admin" })
     @Operation(summary = "Iniciar execução da OS")
     public Response iniciarExecucao(@PathParam("id") UUID id, @NotNull @Valid IniciarExecucaoRequest request) {
         var command = new IniciarExecucaoCommand(id, request.getMecanicoUuid(), request.getObservacao());
@@ -180,7 +180,7 @@ public class OrdemDeServicoResource {
     @PUT
     @Path("/{id}/finalizar-execucao")
     @Consumes(MediaType.APPLICATION_JSON)
-    @RolesAllowed({ "mecanico", "admin" })
+    //@RolesAllowed({ "mecanico", "admin" })
     @Operation(summary = "Finalizar execução da OS")
     public Response finalizarExecucao(@PathParam("id") UUID id, FinalizarExecucaoRequest request) {
         String observacao = request != null ? request.getObservacao() : null;
@@ -191,7 +191,7 @@ public class OrdemDeServicoResource {
     @PUT
     @Path("/{id}/cancelar")
     @Consumes(MediaType.APPLICATION_JSON)
-    @RolesAllowed({ "admin", "atendente" })
+    //@RolesAllowed({ "admin", "atendente" })
     @Operation(summary = "Cancelar OS")
     public Response cancelar(@PathParam("id") UUID id, @NotNull @Valid MotivoRequest request) {
         return Response.ok(mapper.toResponse(osService.cancelar(new CancelarOSCommand(id, request.getMotivo()))))
@@ -201,7 +201,7 @@ public class OrdemDeServicoResource {
     @PATCH
     @Path("/{id}/entregar")
     @Consumes(MediaType.APPLICATION_JSON)
-    @RolesAllowed({ "admin", "atendente" })
+    //@RolesAllowed({ "admin", "atendente" })
     @Operation(summary = "Registrar entrega do veículo ao cliente")
     public Response entregar(@PathParam("id") UUID id, @NotNull @Valid RecebidoPorRequest request) {
         return Response.ok(mapper.toResponse(osService.entregar(new EntregarOSCommand(id, request.getRecebidoPor()))))
