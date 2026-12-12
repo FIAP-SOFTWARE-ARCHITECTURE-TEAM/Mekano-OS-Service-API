@@ -71,7 +71,7 @@ resource "aws_db_instance" "os" {
 resource "aws_secretsmanager_secret" "db" {
   name                    = "${var.project_name}/${var.environment}/${var.service_name}/db"
   description             = "Credenciais do RDS PostgreSQL do ${var.service_name}"
-  recovery_window_in_days = var.environment == "prod" ? 30 : 0
+  recovery_window_in_days = var.environment == "prod" ? 0 : 0
 }
 
 resource "aws_secretsmanager_secret_version" "db" {
