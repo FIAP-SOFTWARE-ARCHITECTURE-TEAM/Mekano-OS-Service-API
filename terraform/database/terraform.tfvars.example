@@ -1,11 +1,14 @@
-aws_region  = "us-east-1"
-environment = "prod"
-vpc_name    = "mekano-vpc"
+aws_region       = "us-east-1"
+environment      = "prod"
+eks_cluster_name = "mekano-shared-eks"
+# Alternativamente, informe vpc_id diretamente ou remova eks_cluster_name para buscar por tag:Name
+# vpc_id         = "vpc-xxxxxxxxxxxxxxxxx"
+vpc_name         = "mekano-vpc"
 private_subnet_tags = {
   "kubernetes.io/role/internal-elb" = "1"
 }
 
-db_instance_class          = "db.t4g.micro"
-db_multi_az                = false
-db_deletion_protection     = true
-db_skip_final_snapshot     = true
+db_instance_class      = "db.t4g.micro"
+db_multi_az            = false
+db_deletion_protection = true
+db_skip_final_snapshot = true

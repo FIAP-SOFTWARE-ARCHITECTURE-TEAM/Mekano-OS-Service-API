@@ -30,8 +30,20 @@ variable "environment" {
 # -----------------------------------------------------------------------------
 # Infraestrutura Compartilhada
 # -----------------------------------------------------------------------------
+variable "vpc_id" {
+  description = "ID explícito da VPC compartilhada (opcional). Quando informado, tem prioridade sobre eks_cluster_name e vpc_name."
+  type        = string
+  default     = ""
+}
+
+variable "eks_cluster_name" {
+  description = "Nome do cluster EKS compartilhado (opcional). Quando informado e vpc_id estiver vazio, resolve a VPC exata do cluster via vpc_config."
+  type        = string
+  default     = ""
+}
+
 variable "vpc_name" {
-  description = "Valor da tag Name da VPC compartilhada."
+  description = "Valor da tag Name da VPC compartilhada (fallback quando vpc_id e eks_cluster_name não forem informados)."
   type        = string
   default     = "mekano-vpc"
 }
