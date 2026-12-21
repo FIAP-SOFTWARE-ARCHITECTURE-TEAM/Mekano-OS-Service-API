@@ -1,0 +1,5 @@
+bucket       = "mekano-terraform-state-us-east-1"
+key          = "services/os-service/prod/network/terraform.tfstate"
+region       = "us-east-1"
+use_lockfile = true
+encrypt      = true

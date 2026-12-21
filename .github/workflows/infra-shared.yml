@@ -1,0 +1,102 @@
+name: Infra Shared (rede e cluster)
+
+# Rede e cluster EKS compartilhados pelos 5 serviços (RN-050-13, ADR-021).
+# Execução manual e na ordem: network -> cluster. Os demais serviços só fazem deploy
+# depois que este workflow aplicou as duas stacks (a OS vem primeiro).
+# Sem opção destroy de propósito: derrubar a rede/o cluster afeta os 5 serviços.
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Ambiente'
+        required: true
+        default: 'prod'
+        type: choice
+        options:
+          - dev
+          - hml
+          - prod
+      stack:
+        description: 'Stack do Terraform (aplicar network antes de cluster)'
+        required: true
+        default: 'network'
+        type: choice
+        options:
+          - network
+          - cluster
+      action:
+        description: 'Ação do Terraform'
+        required: true
+        default: 'plan'
+        type: choice
+        options:
+          - plan
+          - apply
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: infra-shared-${{ inputs.environment }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  DEPLOY_ENV: ${{ inputs.environment }}
+
+jobs:
+  shared:
+    name: Terraform ${{ inputs.stack }} (${{ inputs.environment }} - ${{ inputs.action }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    defaults:
+      run:
+        working-directory: terraform/${{ inputs.stack }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.10.5'
+
+      - name: Terraform Init
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET || 'mekano-terraform-state-us-east-1' }}" \
+            -backend-config="key=services/os-service/${{ env.DEPLOY_ENV }}/${{ inputs.stack }}/terraform.tfstate" \
+            -backend-config="region=${{ env.AWS_REGION }}" \
+            -backend-config="use_lockfile=true" \
+            -backend-config="encrypt=true"
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Terraform Plan
+        env:
+          # ARNs de roles de CD adicionais com acesso admin ao cluster (lista JSON; opcional, não é segredo)
+          TF_VAR_admin_principal_arns: ${{ vars.EKS_ADMIN_PRINCIPAL_ARNS || '[]' }}
+        run: |
+          VAR_FILE_FLAG=""
+          if [ -f "env/${{ env.DEPLOY_ENV }}.tfvars" ]; then
+            VAR_FILE_FLAG="-var-file=env/${{ env.DEPLOY_ENV }}.tfvars"
+          fi
+          terraform plan \
+            -input=false \
+            ${VAR_FILE_FLAG} \
+            -var="environment=${{ env.DEPLOY_ENV }}" \
+            -var="cluster_name=${{ vars.EKS_CLUSTER_NAME || 'mekano-eks' }}" \
+            -out=tfplan
+
+      - name: Terraform Apply
+        if: inputs.action == 'apply'
+        run: terraform apply -input=false tfplan
