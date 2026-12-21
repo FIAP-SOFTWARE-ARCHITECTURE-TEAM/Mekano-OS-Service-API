@@ -1,5 +1,6 @@
 package com.fiap.mekano.os.infrastructure.client;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.eclipse.microprofile.faulttolerance.CircuitBreaker;
@@ -14,6 +15,7 @@ import io.quarkus.cache.CacheResult;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 
+/** Consulta de veículos no Registry; inativo conta como inexistente (RN-033). */
 @ApplicationScoped
 public class VeiculoQueryRestAdapter implements VeiculoQueryPort {
 
@@ -28,16 +30,16 @@ public class VeiculoQueryRestAdapter implements VeiculoQueryPort {
     @Timeout(2000)
     @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 5000)
     @CacheResult(cacheName = CacheNames.VEICULOS)
-    public boolean existsActiveByIdAndCliente(UUID veiculoUuid, UUID clienteUuid) {
+    public Optional<VeiculoSnapshot> buscarAtivo(UUID veiculoUuid) {
         try {
             var response = client.getVeiculo(veiculoUuid);
-            return response != null
-                    && Boolean.TRUE.equals(response.isActive())
-                    && clienteUuid != null
-                    && clienteUuid.equals(response.clienteUuid());
+            if (response == null || !Boolean.TRUE.equals(response.isActive())) {
+                return Optional.empty();
+            }
+            return Optional.of(new VeiculoSnapshot(response.uuid(), response.clienteUuid(), true));
         } catch (WebApplicationException e) {
             if (e.getResponse() != null && e.getResponse().getStatus() == 404) {
-                return false;
+                return Optional.empty();
             }
             throw e;
         }

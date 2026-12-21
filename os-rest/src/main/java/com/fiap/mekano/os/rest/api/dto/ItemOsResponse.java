@@ -7,7 +7,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 
 @Schema(description = "Item (snapshot) da Ordem de Serviço")
 public record ItemOsResponse(
-        UUID id,
+        UUID uuid,
         UUID referenciaUuid,
         String tipo,
         String descricao,

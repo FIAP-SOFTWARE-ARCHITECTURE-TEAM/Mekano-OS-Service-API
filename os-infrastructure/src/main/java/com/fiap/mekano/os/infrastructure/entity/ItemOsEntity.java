@@ -41,4 +41,8 @@ public class ItemOsEntity extends BaseEntity {
 
     @Column(nullable = false)
     private Long quantidade;
+
+    /** Orçamento inicial ou adendo de origem do item (RN-020, RN-043); referência lógica ao Billing, sem FK. */
+    @Column(name = "orcamento_origem_uuid")
+    private UUID orcamentoOrigemUuid;
 }

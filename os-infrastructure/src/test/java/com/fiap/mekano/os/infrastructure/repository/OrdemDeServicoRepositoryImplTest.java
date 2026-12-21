@@ -107,13 +107,13 @@ class OrdemDeServicoRepositoryImplTest {
 
         // EM_EXECUCAO tem maior prioridade que RECEBIDA
         List<OrdemDeServico> filtradas = repository.findAllWithFilters(
-                null, cliente, veiculo, LocalDateTime.now().minusHours(1), LocalDateTime.now().plusHours(1), 0, 10);
+                null, cliente, veiculo, LocalDateTime.now(java.time.ZoneOffset.UTC).minusHours(1), LocalDateTime.now(java.time.ZoneOffset.UTC).plusHours(1), 0, 10);
         assertThat(filtradas).hasSize(2);
         assertThat(filtradas.get(0).getStatus()).isEqualTo(StatusOS.EM_EXECUCAO);
 
         // Finaliza execução para testar cálculo de tempo médio
         emExec = repository.findById(emExec.getId()).orElseThrow();
-        emExec.finalizarExecucao("feito");
+        emExec.finalizarExecucao(null, "feito");
         repository.save(emExec);
 
         assertThat(repository.calcularTempoMedioExecucao(null, null)).isPresent();
@@ -136,5 +136,80 @@ class OrdemDeServicoRepositoryImplTest {
 
         OrdemDeServico segundaLeitura = repository.findById(salva.getId()).orElseThrow();
         assertThat(segundaLeitura.getStatus()).isEqualTo(StatusOS.RECEBIDA);
+    }
+
+    @Test
+    @TestTransaction
+    void filaExcluiFinalizadasEEntreguesEColocaCanceladasPorUltimo() {
+        UUID cliente = UUID.randomUUID();
+        UUID veiculo = UUID.randomUUID();
+        OrdemDeServico recebida = OrdemDeServico.create(cliente, veiculo, "Recebida");
+        repository.save(recebida);
+        OrdemDeServico cancelada = OrdemDeServico.create(cliente, veiculo, "Cancelada");
+        cancelada.cancelar("desistiu");
+        repository.save(cancelada);
+        OrdemDeServico finalizada = OrdemDeServico.create(cliente, veiculo, "Finalizada");
+        finalizada.adicionarItem(ItemOs.create(UUID.randomUUID(), TipoItemOs.SERVICO, "Revisão", BigDecimal.TEN, 1L));
+        finalizada.iniciarDiagnostico();
+        finalizada.finalizarDiagnostico();
+        finalizada.registrarAprovacaoOrcamento(UUID.randomUUID());
+        finalizada.iniciarExecucao(UUID.randomUUID(), null);
+        finalizada.finalizarExecucao(null, null);
+        repository.save(finalizada);
+
+        List<OrdemDeServico> fila = repository.findAllWithFilters(null, cliente, null, null, null, 0, 10);
+
+        assertThat(fila).extracting(OrdemDeServico::getStatus).containsExactly(StatusOS.RECEBIDA, StatusOS.CANCELADA);
+        assertThat(repository.countAllWithFilters(null, cliente, null, null, null)).isEqualTo(2);
+        assertThat(repository.countAllWithFilters(StatusOS.FINALIZADA, cliente, null, null, null)).isEqualTo(1);
+        assertThat(repository.findAllWithFilters(StatusOS.FINALIZADA, cliente, null, null, null, 0, 10)).hasSize(1);
+    }
+
+    @Test
+    @TestTransaction
+    void contaOsNaoEncerradasPorClienteEPecaIgnorandoEntregueECancelada() {
+        UUID cliente = UUID.randomUUID();
+        UUID peca = UUID.randomUUID();
+        OrdemDeServico aberta = OrdemDeServico.create(cliente, UUID.randomUUID(), "Aberta");
+        aberta.adicionarItem(ItemOs.create(peca, TipoItemOs.PECA, "Filtro", BigDecimal.TEN, 1L));
+        repository.save(aberta);
+        OrdemDeServico cancelada = OrdemDeServico.create(cliente, UUID.randomUUID(), "Cancelada");
+        cancelada.adicionarItem(ItemOs.create(peca, TipoItemOs.PECA, "Filtro", BigDecimal.TEN, 1L));
+        cancelada.cancelar("x");
+        repository.save(cancelada);
+
+        assertThat(repository.contarNaoEncerradas(cliente, null)).isEqualTo(1);
+        assertThat(repository.contarNaoEncerradas(null, peca)).isEqualTo(1);
+        assertThat(repository.contarNaoEncerradas(cliente, peca)).isEqualTo(1);
+        assertThat(repository.contarNaoEncerradas(UUID.randomUUID(), null)).isZero();
+        assertThat(repository.contarNaoEncerradas(null, UUID.randomUUID())).isZero();
+    }
+
+    @Test
+    @TestTransaction
+    void itensDeAdendoPendenteSobrevivemAoSaveEFicamForaDoEscopoAteAprovar() {
+        UUID adendo = UUID.randomUUID();
+        OrdemDeServico os = OrdemDeServico.create(UUID.randomUUID(), UUID.randomUUID(), "Adendo");
+        os.adicionarItem(ItemOs.create(UUID.randomUUID(), TipoItemOs.PECA, "Pastilha", BigDecimal.TEN, 1L));
+        os.iniciarDiagnostico();
+        os.finalizarDiagnostico();
+        os.registrarAprovacaoOrcamento(UUID.randomUUID());
+        os.iniciarExecucao(UUID.randomUUID(), null);
+        os.receberAdendo(adendo, List.of(ItemOs.paraAdendo(
+                adendo, UUID.randomUUID(), TipoItemOs.PECA, "Disco", new BigDecimal("50.00"), 2L)));
+        repository.save(os);
+
+        OrdemDeServico lida = repository.findById(os.getId()).orElseThrow();
+        assertThat(lida.getItens()).hasSize(1);
+        assertThat(lida.getTodosItens()).hasSize(2);
+        assertThat(lida.getValorTotalItens()).isEqualByComparingTo("10.00");
+
+        lida.aprovarAdendo(adendo);
+        repository.save(lida);
+
+        OrdemDeServico aprovada = repository.findById(os.getId()).orElseThrow();
+        assertThat(aprovada.getItens()).hasSize(2);
+        assertThat(aprovada.getItens()).anyMatch(i -> i.veioDe(adendo));
+        assertThat(aprovada.getValorTotalItens()).isEqualByComparingTo("110.00");
     }
 }

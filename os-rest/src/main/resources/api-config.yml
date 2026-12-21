@@ -18,10 +18,6 @@ quarkus:
       url: ${REGISTRY_URL:http://localhost:8081}
       connect-timeout: 2000
       read-timeout: 3000
-    supplies-api:
-      url: ${SUPPLIES_URL:http://localhost:8082}
-      connect-timeout: 2000
-      read-timeout: 3000
   sns:
     endpoint-override: ${AWS_ENDPOINT_OVERRIDE:}
     aws:
@@ -36,6 +32,10 @@ mekano:
   events:
     topic-arn: ${OS_EVENTS_TOPIC_ARN:arn:aws:sns:us-east-1:000000000000:os-events.fifo}
     inbound-queue-url: ${OS_INBOUND_QUEUE_URL:}
+    # DLQ da fila de entrada: mensagem invalida vai direto para ela, sem reentrega (RN-047)
+    inbound-dlq-url: ${OS_INBOUND_DLQ_URL:}
+    # Entregas esgotadas (redrive policy da fila): acima disso conta como falha definitiva (RN-048)
+    max-receive-count: ${OS_INBOUND_MAX_RECEIVE_COUNT:5}
     relay-enabled: ${OS_OUTBOX_RELAY_ENABLED:false}
     consumer-enabled: ${OS_SQS_CONSUMER_ENABLED:false}
 

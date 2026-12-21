@@ -1,6 +1,7 @@
 package com.fiap.mekano.os.infrastructure.entity;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
@@ -56,7 +57,7 @@ public class OutboxEventEntity extends PanacheEntityBase {
     @PrePersist
     void prePersist() {
         if (createdAt == null) {
-            createdAt = LocalDateTime.now();
+            createdAt = LocalDateTime.now(ZoneOffset.UTC);
         }
         if (status == null) {
             status = "PENDING";

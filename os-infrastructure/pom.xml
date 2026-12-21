@@ -43,6 +43,11 @@
 			<groupId>io.quarkus</groupId>
 			<artifactId>quarkus-flyway</artifactId>
 		</dependency>
+		<!-- Flyway 10+ precisa do módulo do PostgreSQL para migrar o banco real -->
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-database-postgresql</artifactId>
+		</dependency>
 		<!-- Resiliência: @Retry, @Timeout, @CircuitBreaker (REST clients) -->
 		<dependency>
 			<groupId>io.quarkus</groupId>
@@ -64,6 +69,11 @@
 		<dependency>
 			<groupId>io.quarkus</groupId>
 			<artifactId>quarkus-rest-client-jackson</artifactId>
+		</dependency>
+		<!-- Métricas Micrometer (falha definitiva de processamento, RN-048) -->
+		<dependency>
+			<groupId>io.quarkus</groupId>
+			<artifactId>quarkus-micrometer</artifactId>
 		</dependency>
 		<!-- Outbox: job que publica eventos pendentes -->
 		<dependency>
@@ -90,6 +100,12 @@
 		</dependency>
 
 		<!-- Testes -->
+		<dependency>
+			<groupId>io.zonky.test</groupId>
+			<artifactId>embedded-postgres</artifactId>
+			<version>${embedded-postgres.version}</version>
+			<scope>test</scope>
+		</dependency>
 		<dependency>
 			<groupId>io.quarkus</groupId>
 			<artifactId>quarkus-jdbc-h2</artifactId>

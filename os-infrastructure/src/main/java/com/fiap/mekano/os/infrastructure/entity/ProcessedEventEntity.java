@@ -1,6 +1,7 @@
 package com.fiap.mekano.os.infrastructure.entity;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
@@ -38,7 +39,7 @@ public class ProcessedEventEntity extends PanacheEntityBase {
     @PrePersist
     void prePersist() {
         if (processadoEm == null) {
-            processadoEm = LocalDateTime.now();
+            processadoEm = LocalDateTime.now(ZoneOffset.UTC);
         }
     }
 }

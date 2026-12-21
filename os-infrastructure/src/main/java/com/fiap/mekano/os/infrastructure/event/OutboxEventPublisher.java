@@ -40,6 +40,7 @@ public class OutboxEventPublisher implements EventPublisher {
         try {
             ObjectNode node = objectMapper.valueToTree(event);
             node.put("eventType", event.eventType());
+            node.put("occurredAt", OsDomainEvent.formatar(event.occurredAt()));
             node.put("version", "1.0");
             return objectMapper.writeValueAsString(node);
         } catch (JsonProcessingException e) {

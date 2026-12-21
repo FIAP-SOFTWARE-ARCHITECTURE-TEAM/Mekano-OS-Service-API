@@ -55,6 +55,14 @@ data "aws_iam_policy_document" "os_messaging" {
     ]
     resources = [aws_sqs_queue.os_inbound.arn]
   }
+
+  # Mensagem inválida é enviada direto à DLQ pelo consumidor, sem reentrega (RN-047)
+  statement {
+    sid       = "AllowSendInvalidMessagesToDlq"
+    effect    = "Allow"
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.os_inbound_dlq.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "os_messaging" {

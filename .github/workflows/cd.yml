@@ -68,6 +68,7 @@ jobs:
       irsa_role_arn: ${{ steps.tf_outputs.outputs.irsa_role_arn }}
       sns_topic_arn: ${{ steps.tf_outputs.outputs.sns_topic_arn }}
       sqs_inbound_queue_url: ${{ steps.tf_outputs.outputs.sqs_inbound_queue_url }}
+      sqs_inbound_dlq_url: ${{ steps.tf_outputs.outputs.sqs_inbound_dlq_url }}
     defaults:
       run:
         working-directory: terraform/app
@@ -114,6 +115,7 @@ jobs:
           echo "irsa_role_arn=$(terraform output -raw irsa_role_arn)" >> "$GITHUB_OUTPUT"
           echo "sns_topic_arn=$(terraform output -raw sns_topic_arn)" >> "$GITHUB_OUTPUT"
           echo "sqs_inbound_queue_url=$(terraform output -raw sqs_inbound_queue_url)" >> "$GITHUB_OUTPUT"
+          echo "sqs_inbound_dlq_url=$(terraform output -raw sqs_inbound_dlq_url)" >> "$GITHUB_OUTPUT"
 
   deploy-k8s:
     name: Deploy to EKS (${{ inputs.environment || 'prod' }})
@@ -192,7 +194,7 @@ jobs:
           kubectl patch configmap mekano-os-service-config \
             --namespace "${{ env.K8S_NAMESPACE }}" \
             --type merge \
-            -p "{\"data\":{\"AWS_REGION\":\"${{ env.AWS_REGION }}\",\"OS_EVENTS_TOPIC_ARN\":\"${{ needs.infra-app.outputs.sns_topic_arn }}\",\"OS_INBOUND_QUEUE_URL\":\"${{ needs.infra-app.outputs.sqs_inbound_queue_url }}\"}}"
+            -p "{\"data\":{\"AWS_REGION\":\"${{ env.AWS_REGION }}\",\"OS_EVENTS_TOPIC_ARN\":\"${{ needs.infra-app.outputs.sns_topic_arn }}\",\"OS_INBOUND_QUEUE_URL\":\"${{ needs.infra-app.outputs.sqs_inbound_queue_url }}\",\"OS_INBOUND_DLQ_URL\":\"${{ needs.infra-app.outputs.sqs_inbound_dlq_url }}\"}}"
 
           kubectl set image deployment/mekano-os-service \
             --namespace "${{ env.K8S_NAMESPACE }}" \

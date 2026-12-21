@@ -1,6 +1,6 @@
 # Mekano OS Service API
 
-Microserviço de **Ordem de Serviço** do ecossistema Mekano (comunicação síncrona com `Registry` e `Supplies`, e assíncrona via SNS/SQS).
+Microserviço de **Ordem de Serviço** do ecossistema Mekano (comunicação síncrona com `Registry`, e assíncrona via SNS/SQS).
 
 - Java 17 · Quarkus 3.40 · Maven multi-módulo · Clean Architecture
 - PostgreSQL (RDS exclusivo) · Flyway · Panache · MapStruct
@@ -20,7 +20,7 @@ Microserviço de **Ordem de Serviço** do ecossistema Mekano (comunicação sín
 
 ```bash
 cp .env.example .env
-make up      # Postgres (porta 5433) + LocalStack (SNS/SQS)
+make up      # Postgres (porta 5435) + LocalStack (SNS/SQS)
 make dev     # http://localhost:8080
 ```
 
@@ -75,3 +75,15 @@ kubectl apply -k ../../k8s/overlays/prod
 ## Documentação
 - [Plano do microserviço](docs/PLANO_MICROSERVICO.md)
 - [AGENTS.md](AGENTS.md) — convenções para contribuidores e agentes
+
+## Saga coreografada (RN-049)
+
+A OS não chama mais o Supplies por REST: o fluxo é por eventos no SNS `os-events.fifo` e na fila `os-inbound.fifo`.
+
+1. `DiagnosticoFinalizado` (OS) → Billing gera o orçamento → `OrcamentoGerado`.
+2. `OrcamentoAprovado` (Billing) → OS vai a `AGUARDANDO_EXECUCAO` e publica `ReservaPecasSolicitada` (só peças).
+3. Supplies reserva ou responde `ReservaPecasRecusada` → OS volta a `AGUARDANDO_APROVACAO` e publica `RefazerOrcamentoSolicitado` (RN-043).
+4. `ExecucaoFinalizada` (Execution) → OS `FINALIZADA` e publica `OSFinalizada`.
+5. `PagamentoConfirmado` com `entregaLiberada` libera a entrega; `CobrancaFalhou` devolve a OS ao status anterior (RN-014); `PagamentoEstornado` bloqueia a entrega.
+
+Contratos, formatos e alertas: [docs/events/README.md](docs/events/README.md).

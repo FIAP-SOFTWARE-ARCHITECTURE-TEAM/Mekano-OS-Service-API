@@ -55,7 +55,7 @@ public record DiagnosticoFinalizadoEvent(
                 ? List.of()
                 : itens.stream().map(ItemSnapshot::from).toList();
         return new DiagnosticoFinalizadoEvent(
-                UUID.randomUUID(), osUuid, clienteUuid, descricao, snapshots, valorTotal, LocalDateTime.now());
+                UUID.randomUUID(), osUuid, clienteUuid, descricao, snapshots, valorTotal, OsDomainEvent.agoraUtc());
     }
 
     @Override

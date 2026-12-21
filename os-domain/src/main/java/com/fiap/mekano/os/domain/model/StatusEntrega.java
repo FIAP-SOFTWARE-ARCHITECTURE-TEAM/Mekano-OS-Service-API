@@ -4,8 +4,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Situação da entrega do veículo. A liberação ocorre quando o serviço de Pagamento
- * confirma o pagamento (evento {@code PagamentoConfirmado}).
+ * Situação da entrega do veículo. O Billing decide e informa a liberação em
+ * {@code PagamentoConfirmado.entregaLiberada}; a OS só aplica (RN-022, RN-059). O estorno volta a
+ * {@code NAO_LIBERADA} enquanto o veículo não foi entregue (RN-026).
  */
 public enum StatusEntrega {
 
@@ -14,8 +15,8 @@ public enum StatusEntrega {
     ENTREGUE;
 
     private static final Map<StatusEntrega, Set<StatusEntrega>> TRANSICOES = Map.of(
-            NAO_LIBERADA, Set.of(LIBERADA_PARA_ENTREGA),
-            LIBERADA_PARA_ENTREGA, Set.of(ENTREGUE),
+            NAO_LIBERADA, Set.of(LIBERADA_PARA_ENTREGA, ENTREGUE),
+            LIBERADA_PARA_ENTREGA, Set.of(NAO_LIBERADA, ENTREGUE),
             ENTREGUE, Set.of()
     );
 

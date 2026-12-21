@@ -26,7 +26,7 @@ public class CreateItemOsRequest {
     @Schema(description = "Tipo: PECA ou SERVICO")
     private TipoItemOs tipo;
 
-    @Positive
+    @Positive(message = "Quantidade deve ser maior que zero")
     @Schema(description = "Quantidade (default 1)", example = "1")
     private Long quantidade;
 }
