@@ -7,6 +7,8 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.Optional;
+import java.util.ArrayList;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -36,14 +38,34 @@ class RestQueryAdaptersTest {
     RegistryApiRestClient client;
 
     @Test
-    void authorizationHeaderFactoryPropagaBearer() {
-        var factory = new AuthorizationHeaderFactory();
+    void authorizationHeaderFactoryPropagaBearerSemSegredoConfigurado() {
+        var factory = new AuthorizationHeaderFactory(
+                new ServiceTokenProvider(null, "os", Optional.empty()));
         var incoming = new MultivaluedHashMap<String, String>();
         incoming.putSingle(HttpHeaders.AUTHORIZATION, "Bearer token-123");
 
         var out = factory.update(incoming, new MultivaluedHashMap<>());
         assertThat(out.getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer token-123");
         assertThat(factory.update(null, new MultivaluedHashMap<>())).isEmpty();
+    }
+
+    @Test
+    void authorizationHeaderFactoryUsaTokenDeServicoEmCache() {
+        var logins = new ArrayList<AuthServiceRestClient.Credentials>();
+        AuthServiceRestClient auth = credentials -> {
+            logins.add(credentials);
+            return new AuthServiceRestClient.Token("token-os", 900);
+        };
+        var factory = new AuthorizationHeaderFactory(
+                new ServiceTokenProvider(auth, "os", Optional.of("segredo")));
+        var incoming = new MultivaluedHashMap<String, String>();
+        incoming.putSingle(HttpHeaders.AUTHORIZATION, "Bearer token-do-execution");
+
+        assertThat(factory.update(incoming, new MultivaluedHashMap<>()).getFirst(HttpHeaders.AUTHORIZATION))
+                .isEqualTo("Bearer token-os");
+        assertThat(factory.update(null, new MultivaluedHashMap<>()).getFirst(HttpHeaders.AUTHORIZATION))
+                .isEqualTo("Bearer token-os");
+        assertThat(logins).containsExactly(new AuthServiceRestClient.Credentials("os", "segredo"));
     }
 
     @Test

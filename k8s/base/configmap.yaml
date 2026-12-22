@@ -13,3 +13,6 @@ data:
   OS_OUTBOX_RELAY_ENABLED: "true"
   OS_SQS_CONSUMER_ENABLED: "true"
   JWT_PUBLIC_KEY_LOCATION: "file:///deployments/certs/publicKey.pem"
+  # Login de servico (RN-046, RN-063); OS_SERVICE_SECRET vem do Secret
+  AUTH_URL: "REPLACE_WITH_AUTH_API_URL"
+  OS_SERVICE_ID: "os"

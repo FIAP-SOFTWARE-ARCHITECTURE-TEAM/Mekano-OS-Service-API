@@ -18,6 +18,10 @@ quarkus:
       url: ${REGISTRY_URL:http://localhost:8081}
       connect-timeout: 2000
       read-timeout: 3000
+    auth-api:
+      url: ${AUTH_URL:http://localhost:9000}
+      connect-timeout: 2000
+      read-timeout: 3000
   sns:
     endpoint-override: ${AWS_ENDPOINT_OVERRIDE:}
     aws:
@@ -29,6 +33,10 @@ quarkus:
 
 # Mensageria SNS/SQS (Em dev usa LocalStack)
 mekano:
+  auth:
+    # Token service:os para chamar o Registry (RN-046); o segredo vem do Secrets Manager
+    service-id: ${OS_SERVICE_ID:os}
+    service-secret: ${OS_SERVICE_SECRET:}
   events:
     topic-arn: ${OS_EVENTS_TOPIC_ARN:arn:aws:sns:us-east-1:000000000000:os-events.fifo}
     inbound-queue-url: ${OS_INBOUND_QUEUE_URL:}

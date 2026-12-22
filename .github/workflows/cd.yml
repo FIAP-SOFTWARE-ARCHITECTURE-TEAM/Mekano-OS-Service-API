@@ -143,7 +143,13 @@ jobs:
           JWT_PUBLIC_KEY_PEM: ${{ secrets.JWT_PUBLIC_KEY_PEM }}
           GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
           GHCR_PULL_USER: ${{ vars.GHCR_PULL_USER || github.actor }}
+          OS_SERVICE_SECRET: ${{ secrets.OS_SERVICE_SECRET }}
+          AUTH_API_URL: ${{ vars.AUTH_API_URL }}
         run: |
+          if [ -z "$OS_SERVICE_SECRET" ] || [ -z "$AUTH_API_URL" ]; then
+            echo "Erro: secret OS_SERVICE_SECRET ou variável AUTH_API_URL não configurados no GitHub (RN-046)." >&2
+            exit 1
+          fi
           if [ -z "$JWT_PUBLIC_KEY_PEM" ]; then
             echo "Erro: secret JWT_PUBLIC_KEY_PEM não configurado no GitHub." >&2
             exit 1
@@ -173,6 +179,7 @@ jobs:
             --from-literal=DB_URL="$DB_URL" \
             --from-literal=DB_USER="$DB_USER" \
             --from-literal=DB_PASSWORD="$DB_PASSWORD" \
+            --from-literal=OS_SERVICE_SECRET="$OS_SERVICE_SECRET" \
             --from-file=publicKey.pem=/tmp/publicKey.pem \
             --dry-run=client -o yaml | kubectl apply -f -
           rm -f /tmp/publicKey.pem
@@ -194,7 +201,7 @@ jobs:
           kubectl patch configmap mekano-os-service-config \
             --namespace "${{ env.K8S_NAMESPACE }}" \
             --type merge \
-            -p "{\"data\":{\"AWS_REGION\":\"${{ env.AWS_REGION }}\",\"OS_EVENTS_TOPIC_ARN\":\"${{ needs.infra-app.outputs.sns_topic_arn }}\",\"OS_INBOUND_QUEUE_URL\":\"${{ needs.infra-app.outputs.sqs_inbound_queue_url }}\",\"OS_INBOUND_DLQ_URL\":\"${{ needs.infra-app.outputs.sqs_inbound_dlq_url }}\"}}"
+            -p "{\"data\":{\"AWS_REGION\":\"${{ env.AWS_REGION }}\",\"OS_EVENTS_TOPIC_ARN\":\"${{ needs.infra-app.outputs.sns_topic_arn }}\",\"OS_INBOUND_QUEUE_URL\":\"${{ needs.infra-app.outputs.sqs_inbound_queue_url }}\",\"OS_INBOUND_DLQ_URL\":\"${{ needs.infra-app.outputs.sqs_inbound_dlq_url }}\",\"AUTH_URL\":\"${{ vars.AUTH_API_URL }}\"}}"
 
           kubectl set image deployment/mekano-os-service \
             --namespace "${{ env.K8S_NAMESPACE }}" \
