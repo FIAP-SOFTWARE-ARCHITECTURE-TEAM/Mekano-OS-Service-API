@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RefazerOrcamentoSolicitado",
+  "description": "Nome proposto (CR-004, RN-043). Publicado quando a OS compensa ReservaPecasRecusada.",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "version",
+    "osUuid",
+    "orcamentoUuid",
+    "tipo",
+    "itens",
+    "occurredAt"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventType": {
+      "const": "RefazerOrcamentoSolicitado"
+    },
+    "version": {
+      "type": "string"
+    },
+    "osUuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "orcamentoUuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tipo": {
+      "enum": [
+        "INICIAL",
+        "ADENDO"
+      ]
+    },
+    "itens": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "pecaUuid"
+        ],
+        "properties": {
+          "pecaUuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "occurredAt": {
+      "type": "string",
+      "description": "YYYY-MM-DDTHH:mm:ssZ (UTC)"
+    }
+  }
+}

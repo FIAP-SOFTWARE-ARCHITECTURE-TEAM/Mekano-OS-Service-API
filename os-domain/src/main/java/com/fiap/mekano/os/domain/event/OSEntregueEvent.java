@@ -19,7 +19,7 @@ public record OSEntregueEvent(
     }
 
     public static OSEntregueEvent of(UUID osUuid, String recebidoPor) {
-        return new OSEntregueEvent(UUID.randomUUID(), osUuid, recebidoPor, LocalDateTime.now());
+        return new OSEntregueEvent(UUID.randomUUID(), osUuid, recebidoPor, OsDomainEvent.agoraUtc());
     }
 
     @Override

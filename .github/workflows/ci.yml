@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, develop ]
   pull_request:
     branches: [ main, develop ]
 
@@ -11,10 +11,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -38,19 +40,19 @@ jobs:
           EOF
 
       - name: Upload JaCoCo report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: jacoco-report
           path: os-rest/target/site/jacoco-aggregate
           if-no-files-found: ignore
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '20'
 
       - name: Install Newman
-        run: npm install -g newman
+        run: npm install -g newman@6.2.3 --ignore-scripts
 
       - name: Start mock monolith and generate test JWT
         run: |
@@ -75,7 +77,7 @@ jobs:
 
       - name: Upload Newman report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: newman-report
           path: newman/report.xml
@@ -89,3 +91,27 @@ jobs:
         run: |
           docker compose down -v
           kill ${MOCK_PID} 2>/dev/null || true
+
+      # A branch principal deste projeto no SonarCloud é a develop (padrão do repositório). Se ela for
+      # renomeada para main no SonarCloud, definir a variável SONAR_MAIN_BRANCH=main no repositório.
+      # RN-053: falha o CI se o quality gate reprovar. Único caso de pulo em PR: fork (sem secrets).
+      # O plano Free só analisa a branch principal e PRs voltados para ela.
+      - name: SonarCloud (quality gate)
+        if: >
+          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+          && github.base_ref == (vars.SONAR_MAIN_BRANCH || 'develop')) ||
+          (github.event_name == 'push' && github.ref_name == (vars.SONAR_MAIN_BRANCH || 'develop'))
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::error::Secret SONAR_TOKEN ausente. Cadastre-o em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          ./mvnw -B -ntp test-compile org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
+            -Dsonar.organization=fiap-software-architecture-team \
+            -Dsonar.projectKey=FIAP-SOFTWARE-ARCHITECTURE-TEAM_Mekano-OS-Service-API \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.qualitygate.wait=true \
+            -Dsonar.coverage.jacoco.xmlReportPaths="$GITHUB_WORKSPACE/os-rest/target/site/jacoco-aggregate/jacoco.xml","$GITHUB_WORKSPACE/os-rest/target/site/jacoco/jacoco.xml" \
+            '-Dsonar.coverage.exclusions=**/*Dto.java,**/*Request.java,**/*Response.java,**/*ExceptionMapper.java,**/*Config.java,**/*Resource.java,**/*Entity.java,**/*PanacheRepository*.java'

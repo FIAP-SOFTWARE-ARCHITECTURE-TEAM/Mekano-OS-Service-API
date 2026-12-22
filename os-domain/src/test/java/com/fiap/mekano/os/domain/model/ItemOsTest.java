@@ -40,11 +40,28 @@ class ItemOsTest {
     }
 
     @Test
-    void valorZeroEPermitidoMasNegativoNao() {
-        assertThat(ItemOs.create(REF, TipoItemOs.SERVICO, "Cortesia", BigDecimal.ZERO, 1L).getValorTotal())
-                .isEqualByComparingTo("0");
-        assertThatThrownBy(() -> ItemOs.create(REF, TipoItemOs.SERVICO, "x", new BigDecimal("-1"), 1L))
-                .isInstanceOf(AppException.class);
+    void valorUnitarioPrecisaSerMaiorQueZero() {
+        assertInvalido(() -> ItemOs.create(REF, TipoItemOs.SERVICO, "Cortesia", BigDecimal.ZERO, 1L));
+        assertInvalido(() -> ItemOs.create(REF, TipoItemOs.SERVICO, "x", new BigDecimal("-1"), 1L));
+        assertThat(ItemOs.create(REF, TipoItemOs.SERVICO, "x", new BigDecimal("0.01"), 1L).getValorTotal())
+                .isEqualByComparingTo("0.01");
+    }
+
+    @Test
+    void itemDeAdendoFicaForaDoEscopoAteSerAprovado() {
+        UUID adendo = UUID.randomUUID();
+        ItemOs item = ItemOs.paraAdendo(adendo, REF, TipoItemOs.PECA, "Disco", BigDecimal.TEN, 1L);
+
+        assertThat(item.isNoEscopo()).isFalse();
+        assertThat(item.veioDe(adendo)).isTrue();
+        assertThat(item.veioDe(UUID.randomUUID())).isFalse();
+        assertThat(item.veioDe(null)).isFalse();
+        ItemOs aprovado = item.comNoEscopo(true);
+        assertThat(aprovado.isNoEscopo()).isTrue();
+        assertThat(aprovado.getId()).isEqualTo(item.getId());
+        assertThat(aprovado.getOrcamentoOrigemUuid()).isEqualTo(adendo);
+        assertInvalido(() -> ItemOs.paraAdendo(null, REF, TipoItemOs.PECA, "x", BigDecimal.ONE, 1L));
+        assertThat(ItemOs.create(REF, TipoItemOs.PECA, "x", BigDecimal.ONE, 1L).isNoEscopo()).isTrue();
     }
 
     @Test

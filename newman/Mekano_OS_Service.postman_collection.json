@@ -110,7 +110,7 @@
               "const body = pm.response.json();",
               "pm.expect(body.status).to.eql('RECEBIDA');",
               "pm.expect(body.itens.length).to.eql(1);",
-              "pm.collectionVariables.set('osId', body.id);"
+              "pm.collectionVariables.set('osId', body.uuid);"
             ]
           }
         }
@@ -135,7 +135,24 @@
       }
     },
     {
-      "name": "Consultar status publico sem token",
+      "name": "Consultar status sem token retorna 401",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('401 Unauthorized (RN-046)', () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/os/{{osId}}/status"
+      }
+    },
+    {
+      "name": "Consultar status da OS",
       "event": [
         {
           "listen": "test",
@@ -151,6 +168,12 @@
       ],
       "request": {
         "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}"
+          }
+        ],
         "url": "{{baseUrl}}/api/v1/os/{{osId}}/status"
       }
     },
@@ -161,7 +184,7 @@
           "listen": "test",
           "script": {
             "exec": [
-              "pm.test('200 OK', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('osId')); });"
+              "pm.test('200 OK', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().uuid).to.eql(pm.collectionVariables.get('osId')); });"
             ]
           }
         }

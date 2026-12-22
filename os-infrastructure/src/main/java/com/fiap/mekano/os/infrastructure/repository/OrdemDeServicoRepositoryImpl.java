@@ -1,6 +1,7 @@
 package com.fiap.mekano.os.infrastructure.repository;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -34,14 +35,18 @@ public class OrdemDeServicoRepositoryImpl implements OrdemDeServicoRepositoryPor
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("createdAt", "status", "descricaoProblema");
 
+    /** Ordem da fila (RN-013): Em execução, Aguardando execução, Aguardando aprovação, Em diagnóstico, Recebida; mais antiga primeiro. */
     private static final String STATUS_PRIORITY_ORDER =
             " ORDER BY CASE status"
             + " WHEN 'EM_EXECUCAO' THEN 0"
-            + " WHEN 'AGUARDANDO_APROVACAO' THEN 1"
-            + " WHEN 'EM_DIAGNOSTICO' THEN 2"
-            + " WHEN 'RECEBIDA' THEN 3"
-            + " WHEN 'AGUARDANDO_EXECUCAO' THEN 4"
+            + " WHEN 'AGUARDANDO_EXECUCAO' THEN 1"
+            + " WHEN 'AGUARDANDO_APROVACAO' THEN 2"
+            + " WHEN 'EM_DIAGNOSTICO' THEN 3"
+            + " WHEN 'RECEBIDA' THEN 4"
             + " ELSE 5 END ASC, createdAt ASC";
+
+    private static final List<String> STATUS_ENCERRADOS_NA_FILA = List.of("FINALIZADA", "ENTREGUE");
+    private static final List<String> STATUS_ENCERRADOS = List.of("ENTREGUE", "CANCELADA");
 
     private final OrdemDeServicoPanacheRepository panacheRepository;
     private final OrdemDeServicoEntityMapper mapper;
@@ -96,6 +101,9 @@ public class OrdemDeServicoRepositoryImpl implements OrdemDeServicoRepositoryPor
         String sortValue = sort == null || sort.isBlank() ? "createdAt,desc" : sort;
         String[] sortParts = sortValue.split(",", 2);
         String sortField = sortParts[0].strip();
+        if ("criadoEm".equals(sortField)) {
+            sortField = "createdAt";
+        }
         if (!ALLOWED_SORT_FIELDS.contains(sortField)) {
             sortField = "createdAt";
         }
@@ -116,12 +124,30 @@ public class OrdemDeServicoRepositoryImpl implements OrdemDeServicoRepositoryPor
     public List<OrdemDeServico> findAllWithFilters(StatusOS status, UUID clienteUuid, UUID veiculoUuid,
                                                    LocalDateTime dataInicio, LocalDateTime dataFim,
                                                    int page, int size) {
-        StringBuilder jpql = new StringBuilder("isActive = true");
         Map<String, Object> params = new HashMap<>();
+        String where = montarFiltro(status, clienteUuid, veiculoUuid, dataInicio, dataFim, params);
+        return panacheRepository.find(where + STATUS_PRIORITY_ORDER, params)
+                .page(Page.of(page, size)).list()
+                .stream().map(mapper::toDomain).toList();
+    }
 
+    @Override
+    public long countAllWithFilters(StatusOS status, UUID clienteUuid, UUID veiculoUuid,
+                                    LocalDateTime dataInicio, LocalDateTime dataFim) {
+        Map<String, Object> params = new HashMap<>();
+        String where = montarFiltro(status, clienteUuid, veiculoUuid, dataInicio, dataFim, params);
+        return panacheRepository.count(where, params);
+    }
+
+    private String montarFiltro(StatusOS status, UUID clienteUuid, UUID veiculoUuid,
+                                LocalDateTime dataInicio, LocalDateTime dataFim, Map<String, Object> params) {
+        StringBuilder jpql = new StringBuilder("isActive = true");
         if (status != null) {
             jpql.append(" AND status = :status");
             params.put("status", status.name());
+        } else {
+            jpql.append(" AND status NOT IN :naFila");
+            params.put("naFila", STATUS_ENCERRADOS_NA_FILA);
         }
         if (clienteUuid != null) {
             jpql.append(" AND clienteUuid = :clienteUuid");
@@ -139,12 +165,7 @@ public class OrdemDeServicoRepositoryImpl implements OrdemDeServicoRepositoryPor
             jpql.append(" AND createdAt <= :dataFim");
             params.put("dataFim", dataFim);
         }
-
-        jpql.append(STATUS_PRIORITY_ORDER);
-
-        return panacheRepository.find(jpql.toString(), params)
-                .page(Page.of(page, size)).list()
-                .stream().map(mapper::toDomain).toList();
+        return jpql.toString();
     }
 
     @Override
@@ -181,13 +202,30 @@ public class OrdemDeServicoRepositoryImpl implements OrdemDeServicoRepositoryPor
     }
 
     @Override
+    public long contarNaoEncerradas(UUID clienteUuid, UUID pecaUuid) {
+        StringBuilder jpql = new StringBuilder("isActive = true AND status NOT IN :encerrados");
+        Map<String, Object> params = new HashMap<>();
+        params.put("encerrados", STATUS_ENCERRADOS);
+        if (clienteUuid != null) {
+            jpql.append(" AND clienteUuid = :clienteUuid");
+            params.put("clienteUuid", clienteUuid);
+        }
+        if (pecaUuid != null) {
+            jpql.append(" AND id IN (SELECT i.ordemDeServico.id FROM ItemOsEntity i"
+                    + " WHERE i.referenciaUuid = :pecaUuid AND i.isActive = true)");
+            params.put("pecaUuid", pecaUuid);
+        }
+        return panacheRepository.count(jpql.toString(), params);
+    }
+
+    @Override
     public void markAsDeleted(UUID id) {
         cache.invalidate(id).await().indefinitely();
         panacheRepository.find("uuid = ?1 AND isActive = true", id)
                 .firstResultOptional()
                 .ifPresent(entity -> {
                     entity.setIsActive(false);
-                    entity.setDeletedAt(LocalDateTime.now());
+                    entity.setDeletedAt(LocalDateTime.now(ZoneOffset.UTC));
                     panacheRepository.flush();
                 });
     }
@@ -224,7 +262,7 @@ public class OrdemDeServicoRepositoryImpl implements OrdemDeServicoRepositoryPor
         managed.setRecebidoPor(os.getRecebidoPor());
         managed.getItens().clear();
         panacheRepository.flush();
-        List<ItemOsEntity> itens = os.getItens().stream().map(mapper::toItemEntity).toList();
+        List<ItemOsEntity> itens = os.getTodosItens().stream().map(mapper::toItemEntity).toList();
         managed.substituirItens(itens);
     }
 }

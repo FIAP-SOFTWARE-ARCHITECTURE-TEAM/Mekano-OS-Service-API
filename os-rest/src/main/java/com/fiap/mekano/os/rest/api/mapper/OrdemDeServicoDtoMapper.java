@@ -1,5 +1,9 @@
 package com.fiap.mekano.os.rest.api.mapper;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import org.mapstruct.Mapper;
@@ -8,9 +12,13 @@ import com.fiap.mekano.os.domain.model.ItemOs;
 import com.fiap.mekano.os.domain.model.OrdemDeServico;
 import com.fiap.mekano.os.domain.port.in.CreateItemOsCommand;
 import com.fiap.mekano.os.domain.port.in.CreateOrdemDeServicoCommand;
+import com.fiap.mekano.os.domain.port.in.OrdemDeServicoDetalhe;
+import com.fiap.mekano.os.domain.model.StatusHistorico;
 import com.fiap.mekano.os.rest.api.dto.CreateItemOsRequest;
 import com.fiap.mekano.os.rest.api.dto.CreateOrdemDeServicoRequest;
 import com.fiap.mekano.os.rest.api.dto.ItemOsResponse;
+import com.fiap.mekano.os.rest.api.dto.HistoricoStatusResponse;
+import com.fiap.mekano.os.rest.api.dto.OrdemDeServicoDetalheResponse;
 import com.fiap.mekano.os.rest.api.dto.OrdemDeServicoResponse;
 import com.fiap.mekano.os.rest.api.dto.OrdemDeServicoStatusResponse;
 
@@ -52,16 +60,54 @@ public interface OrdemDeServicoDtoMapper {
                 os.getStatusEntrega().name(),
                 os.getMotivoCancelamento(),
                 os.getOrcamentoUuid(),
-                os.getDataAprovacao(),
+                utc(os.getDataAprovacao()),
                 os.getMecanicoUuid(),
-                os.getExecucaoIniciadaEm(),
-                os.getExecucaoFinalizadaEm(),
+                utc(os.getExecucaoIniciadaEm()),
+                utc(os.getExecucaoFinalizadaEm()),
                 os.getObservacaoExecucao(),
-                os.getEntregueEm(),
+                utc(os.getEntregueEm()),
                 os.getRecebidoPor(),
-                os.getCreatedAt(),
+                utc(os.getCreatedAt()),
+                utc(atualizadoEm(os)),
                 os.getValorTotalItens(),
                 itens);
+    }
+
+    default OrdemDeServicoDetalheResponse toDetalheResponse(OrdemDeServicoDetalhe detalhe) {
+        OrdemDeServico os = detalhe.os();
+        List<ItemOsResponse> itens = os.getItens().stream().map(this::toItemResponse).toList();
+        List<HistoricoStatusResponse> historico = detalhe.historico().stream().map(this::toHistoricoResponse).toList();
+        return new OrdemDeServicoDetalheResponse(
+                os.getId(),
+                os.getClienteUuid(),
+                os.getVeiculoUuid(),
+                os.getDescricaoProblema(),
+                os.getStatus().name(),
+                os.getStatusEntrega().name(),
+                os.getMotivoCancelamento(),
+                os.getOrcamentoUuid(),
+                utc(os.getDataAprovacao()),
+                os.getMecanicoUuid(),
+                utc(os.getExecucaoIniciadaEm()),
+                utc(os.getExecucaoFinalizadaEm()),
+                os.getObservacaoExecucao(),
+                utc(os.getEntregueEm()),
+                os.getRecebidoPor(),
+                utc(os.getCreatedAt()),
+                utc(atualizadoEm(os)),
+                os.getValorTotalItens(),
+                itens,
+                historico);
+    }
+
+    default HistoricoStatusResponse toHistoricoResponse(StatusHistorico h) {
+        return new HistoricoStatusResponse(
+                h.statusAnterior() == null ? null : h.statusAnterior().name(),
+                h.statusNovo().name(),
+                h.usuarioId(),
+                h.perfil(),
+                utc(h.ocorridoEm()),
+                h.observacao());
     }
 
     default ItemOsResponse toItemResponse(ItemOs item) {
@@ -80,6 +126,17 @@ public interface OrdemDeServicoDtoMapper {
                 os.getId(),
                 os.getStatus().name(),
                 os.getStatusEntrega().name(),
-                os.getCreatedAt());
+                utc(os.getCreatedAt()),
+                utc(atualizadoEm(os)));
+    }
+
+    /** OS nunca alterada: a última alteração é a própria criação. */
+    private static LocalDateTime atualizadoEm(OrdemDeServico os) {
+        return os.getUpdatedAt() != null ? os.getUpdatedAt() : os.getCreatedAt();
+    }
+
+    /** Os instantes são gravados em UTC; a API os publica como {@code YYYY-MM-DDTHH:mm:ssZ}. */
+    private static Instant utc(LocalDateTime instante) {
+        return instante == null ? null : instante.toInstant(ZoneOffset.UTC).truncatedTo(ChronoUnit.SECONDS);
     }
 }

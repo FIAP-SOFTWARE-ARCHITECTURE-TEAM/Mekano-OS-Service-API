@@ -2,15 +2,79 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "OsInboundEvent",
   "type": "object",
-  "required": ["eventId", "eventType", "osUuid"],
+  "required": [
+    "eventId",
+    "eventType",
+    "osUuid"
+  ],
   "properties": {
-    "eventId": { "type": "string", "format": "uuid" },
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
     "eventType": {
       "type": "string",
-      "enum": ["OrcamentoAprovado", "OrcamentoReprovado", "OrcamentoExpirado", "PagamentoConfirmado"]
+      "enum": [
+        "OrcamentoGerado",
+        "OrcamentoAprovado",
+        "OrcamentoReprovado",
+        "OrcamentoExpirado",
+        "PagamentoConfirmado",
+        "PagamentoEstornado",
+        "CobrancaFalhou",
+        "ExecucaoFinalizada",
+        "ReservaPecasRecusada"
+      ]
     },
-    "osUuid": { "type": "string", "format": "uuid" },
-    "orcamentoUuid": { "type": ["string", "null"], "format": "uuid" },
-    "motivo": { "type": ["string", "null"] }
+    "osUuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "orcamentoUuid": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "motivo": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tipo": {
+      "enum": [
+        "INICIAL",
+        "ADENDO"
+      ],
+      "description": "Ausente = INICIAL"
+    },
+    "substituiOrcamentoUuid": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "itens": {
+      "type": "array"
+    },
+    "entregaLiberada": {
+      "type": "boolean",
+      "description": "PagamentoConfirmado; ausente = true (contrato antigo)"
+    },
+    "finalizadaEm": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "observacao": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
   }
 }

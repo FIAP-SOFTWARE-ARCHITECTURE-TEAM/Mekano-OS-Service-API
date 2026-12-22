@@ -1,6 +1,7 @@
 package com.fiap.mekano.os.infrastructure.entity;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import com.fiap.mekano.os.infrastructure.audit.AuditoriaListener;
@@ -49,7 +50,7 @@ public abstract class BaseEntity extends PanacheEntityBase {
     @PrePersist
     void prePersistDefaults() {
         if (this.createdAt == null) {
-            this.createdAt = LocalDateTime.now();
+            this.createdAt = LocalDateTime.now(ZoneOffset.UTC);
         }
         if (this.isActive == null) {
             this.isActive = true;
@@ -58,6 +59,6 @@ public abstract class BaseEntity extends PanacheEntityBase {
 
     @PreUpdate
     void preUpdateTimestamp() {
-        this.updatedAt = LocalDateTime.now();
+        this.updatedAt = LocalDateTime.now(ZoneOffset.UTC);
     }
 }

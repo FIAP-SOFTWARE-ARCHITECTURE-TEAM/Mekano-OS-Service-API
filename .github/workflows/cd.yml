@@ -20,8 +20,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
-  id-token: write
 
 env:
   AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
@@ -31,16 +29,19 @@ env:
 
 jobs:
   build-and-push:
+    permissions:
+      contents: read
+      packages: write
     name: Build & Push Docker Image
     runs-on: ubuntu-latest
     outputs:
       image_tag: ${{ steps.meta.outputs.tag }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -51,7 +52,7 @@ jobs:
         run: echo "tag=${{ github.sha }}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push Docker image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: os-rest/src/main/docker/Dockerfile.jvm
@@ -61,6 +62,9 @@ jobs:
             ${{ env.IMAGE_NAME }}:latest
 
   infra-app:
+    permissions:
+      contents: read
+      id-token: write
     name: Terraform AWS App (${{ inputs.environment || 'prod' }})
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'prod' }}
@@ -68,21 +72,22 @@ jobs:
       irsa_role_arn: ${{ steps.tf_outputs.outputs.irsa_role_arn }}
       sns_topic_arn: ${{ steps.tf_outputs.outputs.sns_topic_arn }}
       sqs_inbound_queue_url: ${{ steps.tf_outputs.outputs.sqs_inbound_queue_url }}
+      sqs_inbound_dlq_url: ${{ steps.tf_outputs.outputs.sqs_inbound_dlq_url }}
     defaults:
       run:
         working-directory: terraform/app
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: '1.10.5'
           terraform_wrapper: false
@@ -114,18 +119,22 @@ jobs:
           echo "irsa_role_arn=$(terraform output -raw irsa_role_arn)" >> "$GITHUB_OUTPUT"
           echo "sns_topic_arn=$(terraform output -raw sns_topic_arn)" >> "$GITHUB_OUTPUT"
           echo "sqs_inbound_queue_url=$(terraform output -raw sqs_inbound_queue_url)" >> "$GITHUB_OUTPUT"
+          echo "sqs_inbound_dlq_url=$(terraform output -raw sqs_inbound_dlq_url)" >> "$GITHUB_OUTPUT"
 
   deploy-k8s:
+    permissions:
+      contents: read
+      id-token: write
     name: Deploy to EKS (${{ inputs.environment || 'prod' }})
     needs: [build-and-push, infra-app]
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'prod' }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -138,18 +147,22 @@ jobs:
 
       - name: Sync Secret from AWS Secrets Manager
         env:
-          JWT_PUBLIC_KEY_PEM: ${{ secrets.JWT_PUBLIC_KEY_PEM }}
           GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
           GHCR_PULL_USER: ${{ vars.GHCR_PULL_USER || github.actor }}
+          AUTH_SECRETS_PREFIX: mekano/${{ vars.AUTH_ENVIRONMENT || 'dev' }}/auth
+          AUTH_API_URL: ${{ vars.AUTH_API_URL }}
         run: |
-          if [ -z "$JWT_PUBLIC_KEY_PEM" ]; then
-            echo "Erro: secret JWT_PUBLIC_KEY_PEM não configurado no GitHub." >&2
+          if [ -z "$AUTH_API_URL" ] || [[ "$AUTH_API_URL" == REPLACE_WITH_* ]]; then
+            echo "Erro: variável AUTH_API_URL não configurada no GitHub (output auth_api_endpoint do Mekano-Serverless, RN-046)." >&2
             exit 1
           fi
           if [ -z "$GHCR_PULL_TOKEN" ]; then
             echo "Erro: secret GHCR_PULL_TOKEN não configurado no GitHub (PAT classic com permissão read:packages)." >&2
             exit 1
           fi
+          # Chave pública do JWT e segredo do serviço "os": Secrets Manager do Mekano-Serverless
+          AUTH_DIR="$RUNNER_TEMP/auth"
+          bash .github/scripts/auth-secrets.sh "$AUTH_DIR" os
           kubectl create namespace "${{ env.K8S_NAMESPACE }}" --dry-run=client -o yaml | kubectl apply -f -
           kubectl create secret docker-registry ghcr-pull-secret \
             --namespace "${{ env.K8S_NAMESPACE }}" \
@@ -164,16 +177,15 @@ jobs:
           DB_URL=$(echo "$SECRET_JSON" | jq -r '.jdbc_url')
           DB_USER=$(echo "$SECRET_JSON" | jq -r '.username')
           DB_PASSWORD=$(echo "$SECRET_JSON" | jq -r '.password')
-          printf '%s' "$JWT_PUBLIC_KEY_PEM" > /tmp/publicKey.pem
 
           kubectl create secret generic mekano-os-service-secret \
             --namespace "${{ env.K8S_NAMESPACE }}" \
             --from-literal=DB_URL="$DB_URL" \
             --from-literal=DB_USER="$DB_USER" \
             --from-literal=DB_PASSWORD="$DB_PASSWORD" \
-            --from-file=publicKey.pem=/tmp/publicKey.pem \
+            --from-file=OS_SERVICE_SECRET="$AUTH_DIR/service-secret" \
+            --from-file=publicKey.pem="$AUTH_DIR/publicKey.pem" \
             --dry-run=client -o yaml | kubectl apply -f -
-          rm -f /tmp/publicKey.pem
 
       - name: Apply Kustomize manifests
         run: |
@@ -192,7 +204,7 @@ jobs:
           kubectl patch configmap mekano-os-service-config \
             --namespace "${{ env.K8S_NAMESPACE }}" \
             --type merge \
-            -p "{\"data\":{\"AWS_REGION\":\"${{ env.AWS_REGION }}\",\"OS_EVENTS_TOPIC_ARN\":\"${{ needs.infra-app.outputs.sns_topic_arn }}\",\"OS_INBOUND_QUEUE_URL\":\"${{ needs.infra-app.outputs.sqs_inbound_queue_url }}\"}}"
+            -p "{\"data\":{\"AWS_REGION\":\"${{ env.AWS_REGION }}\",\"OS_EVENTS_TOPIC_ARN\":\"${{ needs.infra-app.outputs.sns_topic_arn }}\",\"OS_INBOUND_QUEUE_URL\":\"${{ needs.infra-app.outputs.sqs_inbound_queue_url }}\",\"OS_INBOUND_DLQ_URL\":\"${{ needs.infra-app.outputs.sqs_inbound_dlq_url }}\",\"AUTH_URL\":\"${{ vars.AUTH_API_URL }}\"}}"
 
           kubectl set image deployment/mekano-os-service \
             --namespace "${{ env.K8S_NAMESPACE }}" \

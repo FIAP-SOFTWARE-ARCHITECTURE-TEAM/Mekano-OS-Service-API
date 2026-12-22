@@ -13,7 +13,7 @@ import lombok.Setter;
 @Schema(description = "Motivo do cancelamento da OS")
 public class MotivoRequest {
 
-    @NotBlank
+    @NotBlank(message = "Motivo do cancelamento é obrigatório")
     @Schema(description = "Motivo do cancelamento", example = "Cliente desistiu do serviço")
     private String motivo;
 }

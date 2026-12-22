@@ -55,9 +55,10 @@ services:
       DB_USER: ${DB_USER:-mekano_os}
       DB_PASSWORD: ${DB_PASSWORD:-mekano_os}
       REGISTRY_URL: ${REGISTRY_URL:-http://host.docker.internal:18080}
-      SUPPLIES_URL: ${SUPPLIES_URL:-http://host.docker.internal:18080}
       AWS_ENDPOINT_OVERRIDE: http://localstack:4566
       AWS_REGION: ${AWS_REGION:-us-east-1}
+      OS_INBOUND_DLQ_URL: http://localstack:4566/000000000000/os-inbound-dlq.fifo
+      OS_INBOUND_MAX_RECEIVE_COUNT: ${OS_INBOUND_MAX_RECEIVE_COUNT:-5}
       QUARKUS_SNS_AWS_CREDENTIALS_TYPE: static
       QUARKUS_SNS_AWS_CREDENTIALS_STATIC_PROVIDER_ACCESS_KEY_ID: test
       QUARKUS_SNS_AWS_CREDENTIALS_STATIC_PROVIDER_SECRET_ACCESS_KEY: test

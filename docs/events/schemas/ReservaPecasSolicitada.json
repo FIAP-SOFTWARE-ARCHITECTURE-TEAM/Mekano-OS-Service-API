@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReservaPecasSolicitada",
+  "description": "Nome proposto (API_CONTRACTS 6.2). Publicado quando a OS consome OrcamentoAprovado; so pecas.",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "version",
+    "osUuid",
+    "orcamentoUuid",
+    "tipo",
+    "itens",
+    "occurredAt"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventType": {
+      "const": "ReservaPecasSolicitada"
+    },
+    "version": {
+      "type": "string"
+    },
+    "osUuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "orcamentoUuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tipo": {
+      "enum": [
+        "INICIAL",
+        "ADENDO"
+      ]
+    },
+    "itens": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "pecaUuid",
+          "quantidade"
+        ],
+        "properties": {
+          "pecaUuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantidade": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "occurredAt": {
+      "type": "string",
+      "description": "YYYY-MM-DDTHH:mm:ssZ (UTC)"
+    }
+  }
+}

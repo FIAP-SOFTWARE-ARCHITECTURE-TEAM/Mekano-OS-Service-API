@@ -1,10 +1,14 @@
 package com.fiap.mekano.os.application.service.ordemdeservico;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+
+import org.jboss.logging.Logger;
 
 import com.fiap.mekano.os.domain.event.DiagnosticoFinalizadoEvent;
 import com.fiap.mekano.os.domain.event.OSCanceladaEvent;
@@ -12,25 +16,38 @@ import com.fiap.mekano.os.domain.event.OSEntregueEvent;
 import com.fiap.mekano.os.domain.event.OSExecucaoIniciadaEvent;
 import com.fiap.mekano.os.domain.event.OSFinalizadaEvent;
 import com.fiap.mekano.os.domain.event.OrdemDeServicoCriadaEvent;
+import com.fiap.mekano.os.domain.event.OsDomainEvent;
 import com.fiap.mekano.os.domain.event.OsTransitionedEvent;
+import com.fiap.mekano.os.domain.event.RefazerOrcamentoSolicitadoEvent;
+import com.fiap.mekano.os.domain.event.ReservaPecasSolicitadaEvent;
 import com.fiap.mekano.os.domain.exception.AppException;
 import com.fiap.mekano.os.domain.exception.Messages;
+import com.fiap.mekano.os.domain.model.Ator;
 import com.fiap.mekano.os.domain.model.ItemOs;
 import com.fiap.mekano.os.domain.model.OrdemDeServico;
+import com.fiap.mekano.os.domain.model.StatusHistorico;
 import com.fiap.mekano.os.domain.model.StatusOS;
+import com.fiap.mekano.os.domain.model.TipoOrcamento;
 import com.fiap.mekano.os.domain.port.in.CancelarOSCommand;
 import com.fiap.mekano.os.domain.port.in.CreateItemOsCommand;
 import com.fiap.mekano.os.domain.port.in.CreateOrdemDeServicoCommand;
+import com.fiap.mekano.os.domain.port.in.DecisaoOrcamentoCommand;
 import com.fiap.mekano.os.domain.port.in.EntregarOSCommand;
+import com.fiap.mekano.os.domain.port.in.EventoOsCommand;
+import com.fiap.mekano.os.domain.port.in.ExecucaoFinalizadaCommand;
 import com.fiap.mekano.os.domain.port.in.FinalizarDiagnosticoCommand;
-import com.fiap.mekano.os.domain.port.in.FinalizarExecucaoCommand;
 import com.fiap.mekano.os.domain.port.in.IniciarExecucaoCommand;
+import com.fiap.mekano.os.domain.port.in.OrcamentoGeradoCommand;
+import com.fiap.mekano.os.domain.port.in.OrdemDeServicoDetalhe;
 import com.fiap.mekano.os.domain.port.in.OrdemDeServicoServicePort;
+import com.fiap.mekano.os.domain.port.in.PagamentoConfirmadoCommand;
+import com.fiap.mekano.os.domain.port.in.ReservaPecasRecusadaCommand;
+import com.fiap.mekano.os.domain.port.out.AtorPort;
 import com.fiap.mekano.os.domain.port.out.CatalogoQueryPort;
 import com.fiap.mekano.os.domain.port.out.ClienteQueryPort;
-import com.fiap.mekano.os.domain.port.out.EstoquePort;
 import com.fiap.mekano.os.domain.port.out.EventPublisher;
 import com.fiap.mekano.os.domain.port.out.OrdemDeServicoRepositoryPort;
+import com.fiap.mekano.os.domain.port.out.StatusHistoricoPort;
 import com.fiap.mekano.os.domain.port.out.VeiculoQueryPort;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -38,11 +55,16 @@ import jakarta.transaction.Transactional;
 
 /**
  * Caso de uso de {@link OrdemDeServico}.
- * Orquestra validações cross-contexto via query ports, transições no domínio
- * e publicação de eventos via {@link EventPublisher} (Outbox na mesma transação).
+ *
+ * <p>Orquestra validações cross-contexto via query ports, transições no domínio, histórico de status
+ * (RN-006) e publicação de eventos via {@link EventPublisher} (Outbox na mesma transação). A OS não
+ * chama Supplies nem Billing: efeitos entre serviços são só eventos (Saga coreografada, RN-049).
+ * Handlers de evento são idempotentes por estado e atuam como {@link Ator#SISTEMA}.
  */
 @ApplicationScoped
 public class OrdemDeServicoService implements OrdemDeServicoServicePort {
+
+    private static final Logger LOG = Logger.getLogger(OrdemDeServicoService.class);
 
     private static final List<StatusOS> STATUS_ATIVOS = List.of(
             StatusOS.RECEBIDA,
@@ -51,26 +73,35 @@ public class OrdemDeServicoService implements OrdemDeServicoServicePort {
             StatusOS.AGUARDANDO_EXECUCAO,
             StatusOS.EM_EXECUCAO);
 
+    static final String MOTIVO_REPROVADO = "Orçamento reprovado pelo cliente";
+    static final String MOTIVO_EXPIRADO = "Orçamento expirado sem aprovação em 72 horas";
+
     private final OrdemDeServicoRepositoryPort repository;
+    private final StatusHistoricoPort historico;
     private final EventPublisher eventPublisher;
+    private final AtorPort atorPort;
     private final ClienteQueryPort clienteQuery;
     private final VeiculoQueryPort veiculoQuery;
     private final CatalogoQueryPort catalogoQuery;
-    private final EstoquePort estoquePort;
 
+    @SuppressWarnings("java:S107")
     public OrdemDeServicoService(OrdemDeServicoRepositoryPort repository,
+                                 StatusHistoricoPort historico,
                                  EventPublisher eventPublisher,
+                                 AtorPort atorPort,
                                  ClienteQueryPort clienteQuery,
                                  VeiculoQueryPort veiculoQuery,
-                                 CatalogoQueryPort catalogoQuery,
-                                 EstoquePort estoquePort) {
+                                 CatalogoQueryPort catalogoQuery) {
         this.repository = repository;
+        this.historico = historico;
         this.eventPublisher = eventPublisher;
+        this.atorPort = atorPort;
         this.clienteQuery = clienteQuery;
         this.veiculoQuery = veiculoQuery;
         this.catalogoQuery = catalogoQuery;
-        this.estoquePort = estoquePort;
     }
+
+    // ───────────── Comandos da API ─────────────
 
     @Override
     @Transactional
@@ -84,8 +115,7 @@ public class OrdemDeServicoService implements OrdemDeServicoServicePort {
         OrdemDeServico saved = repository.save(os);
         eventPublisher.publish(OrdemDeServicoCriadaEvent.of(
                 saved.getId(), saved.getClienteUuid(), saved.getVeiculoUuid(), saved.getDescricaoProblema()));
-        eventPublisher.publish(OsTransitionedEvent.of(
-                saved.getId(), null, StatusOS.RECEBIDA, "OS criada"));
+        registrarTransicao(saved, null, "OS criada", atorPort.atual(), null);
         return saved;
     }
 
@@ -107,6 +137,12 @@ public class OrdemDeServicoService implements OrdemDeServicoServicePort {
     }
 
     @Override
+    public OrdemDeServicoDetalhe detalhar(UUID id) {
+        OrdemDeServico os = findById(id);
+        return new OrdemDeServicoDetalhe(os, historico.listarPorOs(os.getId()));
+    }
+
+    @Override
     public List<OrdemDeServico> findAll(int page, int size, String sort) {
         return repository.findAll(page, size, sort);
     }
@@ -124,14 +160,19 @@ public class OrdemDeServicoService implements OrdemDeServicoServicePort {
     }
 
     @Override
+    public long countAllWithFilters(StatusOS status, UUID clienteUuid, UUID veiculoUuid,
+                                    LocalDateTime dataInicio, LocalDateTime dataFim) {
+        return repository.countAllWithFilters(status, clienteUuid, veiculoUuid, dataInicio, dataFim);
+    }
+
+    @Override
     @Transactional
     public OrdemDeServico iniciarDiagnostico(UUID id) {
         OrdemDeServico os = findById(id);
         StatusOS anterior = os.getStatus();
         os.iniciarDiagnostico();
         OrdemDeServico saved = repository.save(os);
-        eventPublisher.publish(OsTransitionedEvent.of(
-                saved.getId(), anterior, saved.getStatus(), "Diagnóstico iniciado"));
+        registrarTransicao(saved, anterior, "Diagnóstico iniciado", atorPort.atual(), null);
         return saved;
     }
 
@@ -148,8 +189,7 @@ public class OrdemDeServicoService implements OrdemDeServicoServicePort {
         eventPublisher.publish(DiagnosticoFinalizadoEvent.of(
                 saved.getId(), saved.getClienteUuid(), command.descricao(),
                 saved.getItens(), saved.getValorTotalItens()));
-        eventPublisher.publish(OsTransitionedEvent.of(
-                saved.getId(), anterior, saved.getStatus(), command.descricao()));
+        registrarTransicao(saved, anterior, command.descricao(), atorPort.atual(), null);
         return saved;
     }
 
@@ -163,31 +203,14 @@ public class OrdemDeServicoService implements OrdemDeServicoServicePort {
         OrdemDeServico saved = repository.save(os);
         eventPublisher.publish(OSExecucaoIniciadaEvent.of(
                 saved.getId(), command.mecanicoUuid(), command.observacao()));
-        eventPublisher.publish(OsTransitionedEvent.of(
-                saved.getId(), anterior, saved.getStatus(), command.observacao()));
-        return saved;
-    }
-
-    @Override
-    @Transactional
-    public OrdemDeServico finalizarExecucao(FinalizarExecucaoCommand command) {
-        OrdemDeServico os = findById(command.osUuid());
-        StatusOS anterior = os.getStatus();
-        os.finalizarExecucao(command.observacao());
-        consumirPecas(os);
-
-        OrdemDeServico saved = repository.save(os);
-        eventPublisher.publish(OSFinalizadaEvent.of(
-                saved.getId(), saved.getClienteUuid(), saved.getOrcamentoUuid(), saved.getValorTotalItens()));
-        eventPublisher.publish(OsTransitionedEvent.of(
-                saved.getId(), anterior, saved.getStatus(), command.observacao()));
+        registrarTransicao(saved, anterior, command.observacao(), atorPort.atual(), null);
         return saved;
     }
 
     @Override
     @Transactional
     public OrdemDeServico cancelar(CancelarOSCommand command) {
-        return cancelarInterno(findById(command.osUuid()), command.motivo());
+        return cancelarInterno(findById(command.osUuid()), command.motivo(), atorPort.atual(), null);
     }
 
     @Override
@@ -199,48 +222,161 @@ public class OrdemDeServicoService implements OrdemDeServicoServicePort {
 
         OrdemDeServico saved = repository.save(os);
         eventPublisher.publish(OSEntregueEvent.of(saved.getId(), command.recebidoPor()));
-        if (anterior != saved.getStatus()) {
-            eventPublisher.publish(OsTransitionedEvent.of(
-                    saved.getId(), anterior, saved.getStatus(), "Entregue a " + saved.getRecebidoPor()));
-        }
+        registrarTransicao(saved, anterior, "Entregue a " + saved.getRecebidoPor(), atorPort.atual(), null);
         return saved;
+    }
+
+    // ───────────── Handlers de eventos ─────────────
+
+    @Override
+    @Transactional
+    public void registrarOrcamentoGerado(OrcamentoGeradoCommand command) {
+        OrdemDeServico os = findById(command.osUuid());
+        if (command.tipo() == TipoOrcamento.ADENDO) {
+            if (os.getStatus() != StatusOS.EM_EXECUCAO) {
+                LOG.warnf("OrcamentoGerado (adendo) ignorado: OS %s está %s", os.getId(), os.getStatus());
+                return;
+            }
+            List<ItemOs> itens = command.itens().stream()
+                    .map(i -> ItemOs.paraAdendo(command.orcamentoUuid(), i.referenciaUuid(), i.tipo(),
+                            i.descricao(), i.valorUnitario(), i.quantidade()))
+                    .toList();
+            os.receberAdendo(command.orcamentoUuid(), itens);
+        } else {
+            if (os.getStatus() != StatusOS.AGUARDANDO_APROVACAO) {
+                LOG.warnf("OrcamentoGerado ignorado: OS %s está %s", os.getId(), os.getStatus());
+                return;
+            }
+            os.registrarOrcamentoGerado(command.orcamentoUuid());
+        }
+        repository.save(os);
     }
 
     @Override
     @Transactional
-    public OrdemDeServico registrarAprovacaoOrcamento(UUID osUuid, UUID orcamentoUuid) {
-        OrdemDeServico os = findById(osUuid);
-        if (os.getStatus() != StatusOS.AGUARDANDO_APROVACAO
-                && orcamentoUuid != null && orcamentoUuid.equals(os.getOrcamentoUuid())) {
-            return os;
+    public void registrarOrcamentoAprovado(DecisaoOrcamentoCommand command) {
+        OrdemDeServico os = findById(command.osUuid());
+        if (command.tipo() == TipoOrcamento.ADENDO) {
+            aprovarAdendo(os, command);
+            return;
+        }
+        if (os.getStatus() == StatusOS.AGUARDANDO_EXECUCAO
+                && command.orcamentoUuid() != null && command.orcamentoUuid().equals(os.getOrcamentoUuid())) {
+            return; // já aplicado (idempotência por estado)
+        }
+        if (os.getStatus() != StatusOS.AGUARDANDO_APROVACAO || orcamentoDiverge(os, command.orcamentoUuid())) {
+            LOG.warnf("OrcamentoAprovado %s ignorado: OS %s está %s (orçamento vigente %s)",
+                    command.orcamentoUuid(), os.getId(), os.getStatus(), os.getOrcamentoUuid());
+            return;
         }
         StatusOS anterior = os.getStatus();
-        os.registrarAprovacaoOrcamento(orcamentoUuid);
-        reservarPecas(os);
-
+        os.registrarAprovacaoOrcamento(command.orcamentoUuid());
         OrdemDeServico saved = repository.save(os);
-        eventPublisher.publish(OsTransitionedEvent.of(
-                saved.getId(), anterior, saved.getStatus(), "Orçamento aprovado: " + orcamentoUuid));
-        return saved;
+        registrarTransicao(saved, anterior, "Orçamento aprovado: " + command.orcamentoUuid(),
+                Ator.SISTEMA, command.eventId());
+        publicarReserva(saved, command.orcamentoUuid(), TipoOrcamento.INICIAL, saved.pecasDoOrcamentoInicial());
     }
 
     @Override
     @Transactional
-    public OrdemDeServico cancelarPorOrcamento(UUID osUuid, String motivo) {
-        OrdemDeServico os = findById(osUuid);
-        if (os.getStatus() == StatusOS.CANCELADA) {
-            return os;
+    public void registrarOrcamentoReprovado(DecisaoOrcamentoCommand command) {
+        encerrarOrcamento(command, MOTIVO_REPROVADO);
+    }
+
+    @Override
+    @Transactional
+    public void registrarOrcamentoExpirado(DecisaoOrcamentoCommand command) {
+        encerrarOrcamento(command, MOTIVO_EXPIRADO);
+    }
+
+    @Override
+    @Transactional
+    public void aplicarPagamentoConfirmado(PagamentoConfirmadoCommand command) {
+        OrdemDeServico os = findById(command.osUuid());
+        os.aplicarPagamentoConfirmado(command.entregaLiberada());
+        repository.save(os);
+    }
+
+    @Override
+    @Transactional
+    public void aplicarPagamentoEstornado(EventoOsCommand command) {
+        OrdemDeServico os = findById(command.osUuid());
+        os.aplicarPagamentoEstornado();
+        repository.save(os);
+    }
+
+    @Override
+    @Transactional
+    public void compensarCobrancaFalhou(EventoOsCommand command) {
+        OrdemDeServico os = findById(command.osUuid());
+        if (os.getStatus() != StatusOS.FINALIZADA) {
+            // Já compensada (falha repetida), entregue (nunca reverte) ou fora do fluxo: sem efeito.
+            LOG.infof("CobrancaFalhou sem efeito: OS %s está %s", os.getId(), os.getStatus());
+            return;
         }
-        return cancelarInterno(os, motivo);
+        StatusOS anterior = historico.ultimoStatusAnterior(os.getId(), StatusOS.FINALIZADA)
+                .orElse(StatusOS.EM_EXECUCAO);
+        os.reverterFinalizacao(anterior);
+        OrdemDeServico saved = repository.save(os);
+        registrarTransicao(saved, StatusOS.FINALIZADA, "Falha na cobrança: finalização revertida",
+                Ator.SISTEMA, command.eventId());
     }
 
     @Override
     @Transactional
-    public OrdemDeServico liberarEntregaPorPagamento(UUID osUuid) {
-        OrdemDeServico os = findById(osUuid);
-        os.liberarEntrega();
-        return repository.save(os);
+    public void finalizarPorExecucao(ExecucaoFinalizadaCommand command) {
+        OrdemDeServico os = findById(command.osUuid());
+        if (os.getStatus() == StatusOS.FINALIZADA || os.getStatus() == StatusOS.ENTREGUE) {
+            return; // reenvio de finalização já aplicada: sem efeito (RN-008)
+        }
+        if (os.getStatus() != StatusOS.EM_EXECUCAO) {
+            LOG.warnf("ExecucaoFinalizada ignorado: OS %s está %s", os.getId(), os.getStatus());
+            return;
+        }
+        StatusOS anterior = os.getStatus();
+        // O instante vem do relogio da OS (mesmo de execucaoIniciadaEm): o finalizadaEm do Execution nao traz fuso.
+        os.finalizarExecucao(null, command.observacao());
+        OrdemDeServico saved = repository.save(os);
+        eventPublisher.publish(OSFinalizadaEvent.of(
+                saved.getId(), saved.getClienteUuid(), saved.getOrcamentoUuid(), saved.getValorTotalItens()));
+        registrarTransicao(saved, anterior, command.observacao(), Ator.SISTEMA, command.eventId());
     }
+
+    @Override
+    @Transactional
+    public void compensarReservaRecusada(ReservaPecasRecusadaCommand command) {
+        OrdemDeServico os = findById(command.osUuid());
+        List<RefazerOrcamentoSolicitadoEvent.ItemRecusado> recusados = command.itens().stream()
+                .map(i -> new RefazerOrcamentoSolicitadoEvent.ItemRecusado(i.pecaUuid(), i.motivo()))
+                .toList();
+
+        if (command.tipo() == TipoOrcamento.ADENDO) {
+            if (os.getStatus() != StatusOS.EM_EXECUCAO || !os.devolverAdendoAPendente(command.orcamentoUuid())) {
+                LOG.warnf("ReservaPecasRecusada (adendo) sem efeito: OS %s está %s", os.getId(), os.getStatus());
+                return;
+            }
+            repository.save(os);
+            eventPublisher.publish(RefazerOrcamentoSolicitadoEvent.of(
+                    os.getId(), command.orcamentoUuid(), TipoOrcamento.ADENDO, recusados));
+            return;
+        }
+        if (os.getStatus() == StatusOS.AGUARDANDO_APROVACAO) {
+            return; // compensação já aplicada
+        }
+        if (os.getStatus() != StatusOS.AGUARDANDO_EXECUCAO) {
+            LOG.warnf("ReservaPecasRecusada ignorado: OS %s está %s", os.getId(), os.getStatus());
+            return;
+        }
+        StatusOS anterior = os.getStatus();
+        os.voltarParaAguardandoAprovacao();
+        OrdemDeServico saved = repository.save(os);
+        registrarTransicao(saved, anterior, "Reserva de peças recusada: novo orçamento solicitado",
+                Ator.SISTEMA, command.eventId());
+        eventPublisher.publish(RefazerOrcamentoSolicitadoEvent.of(
+                saved.getId(), command.orcamentoUuid(), TipoOrcamento.INICIAL, recusados));
+    }
+
+    // ───────────── Consultas ─────────────
 
     @Override
     public Optional<Double> calcularTempoMedioExecucao(LocalDateTime dataInicio, LocalDateTime dataFim) {
@@ -257,44 +393,95 @@ public class OrdemDeServicoService implements OrdemDeServicoServicePort {
         return repository.existsByClienteUuidAndStatusIn(clienteUuid, STATUS_ATIVOS);
     }
 
+    @Override
+    public long contarNaoEncerradas(UUID clienteUuid, UUID pecaUuid) {
+        if (clienteUuid == null && pecaUuid == null) {
+            throw AppException.badRequest(Messages.get("os.consulta.filtro.required"));
+        }
+        return repository.contarNaoEncerradas(clienteUuid, pecaUuid);
+    }
+
     // ───────────── Helpers ─────────────
 
-    private OrdemDeServico cancelarInterno(OrdemDeServico os, String motivo) {
-        StatusOS anterior = os.getStatus();
-        boolean tinhaReserva = anterior == StatusOS.AGUARDANDO_EXECUCAO;
-        os.cancelar(motivo);
-        if (tinhaReserva) {
-            liberarPecas(os);
+    private void aprovarAdendo(OrdemDeServico os, DecisaoOrcamentoCommand command) {
+        if (os.getStatus() != StatusOS.EM_EXECUCAO) {
+            LOG.warnf("OrcamentoAprovado (adendo) ignorado: OS %s está %s", os.getId(), os.getStatus());
+            return;
         }
+        List<ItemOs> aprovados = os.aprovarAdendo(command.orcamentoUuid());
+        if (aprovados.isEmpty()) {
+            LOG.infof("OrcamentoAprovado (adendo %s) sem itens a aplicar na OS %s", command.orcamentoUuid(), os.getId());
+            return;
+        }
+        repository.save(os);
+        publicarReserva(os, command.orcamentoUuid(), TipoOrcamento.ADENDO,
+                aprovados.stream().filter(ItemOs::isPeca).toList());
+    }
+
+    /** Reprovação ou expiração: inicial cancela a OS; adendo descarta o item adicional sem cancelar. */
+    private void encerrarOrcamento(DecisaoOrcamentoCommand command, String motivoPadrao) {
+        OrdemDeServico os = findById(command.osUuid());
+        if (command.tipo() == TipoOrcamento.ADENDO) {
+            if (os.descartarAdendo(command.orcamentoUuid())) {
+                repository.save(os);
+            }
+            return;
+        }
+        if (os.getStatus() == StatusOS.CANCELADA) {
+            return; // idempotência por estado
+        }
+        if (os.getStatus() != StatusOS.AGUARDANDO_APROVACAO || orcamentoDiverge(os, command.orcamentoUuid())) {
+            LOG.warnf("Decisão de orçamento %s ignorada: OS %s está %s (orçamento vigente %s)",
+                    command.orcamentoUuid(), os.getId(), os.getStatus(), os.getOrcamentoUuid());
+            return;
+        }
+        String motivo = command.motivo() != null && !command.motivo().isBlank() ? command.motivo() : motivoPadrao;
+        cancelarInterno(os, motivo, Ator.SISTEMA, command.eventId());
+    }
+
+    private static boolean orcamentoDiverge(OrdemDeServico os, UUID orcamentoUuid) {
+        return os.getOrcamentoUuid() != null && orcamentoUuid != null && !os.getOrcamentoUuid().equals(orcamentoUuid);
+    }
+
+    private OrdemDeServico cancelarInterno(OrdemDeServico os, String motivo, Ator ator, UUID eventId) {
+        StatusOS anterior = os.getStatus();
+        os.cancelar(motivo);
         OrdemDeServico saved = repository.save(os);
         eventPublisher.publish(OSCanceladaEvent.of(
                 saved.getId(), saved.getOrcamentoUuid(), saved.getMotivoCancelamento()));
-        eventPublisher.publish(OsTransitionedEvent.of(
-                saved.getId(), anterior, saved.getStatus(), saved.getMotivoCancelamento()));
+        registrarTransicao(saved, anterior, saved.getMotivoCancelamento(), ator, eventId);
         return saved;
     }
 
-    private void reservarPecas(OrdemDeServico os) {
-        os.getItens().stream().filter(ItemOs::isPeca)
-                .forEach(item -> estoquePort.reservarPeca(os.getId(), item.getReferenciaUuid(), item.getQuantidade()));
+    /** Grava o histórico (mesma transação) e publica {@code OsTransitioned} (RN-006). */
+    private void registrarTransicao(OrdemDeServico os, StatusOS anterior, String observacao, Ator ator, UUID eventId) {
+        historico.registrar(new StatusHistorico(
+                os.getId(), anterior, os.getStatus(), ator.usuarioId(), ator.perfil(),
+                OsDomainEvent.agoraUtc(), eventId, observacao));
+        eventPublisher.publish(OsTransitionedEvent.of(os.getId(), anterior, os.getStatus(), observacao, ator));
     }
 
-    private void consumirPecas(OrdemDeServico os) {
-        os.getItens().stream().filter(ItemOs::isPeca)
-                .forEach(item -> estoquePort.consumirPeca(os.getId(), item.getReferenciaUuid(), item.getQuantidade()));
-    }
-
-    private void liberarPecas(OrdemDeServico os) {
-        os.getItens().stream().filter(ItemOs::isPeca)
-                .forEach(item -> estoquePort.liberarReservaPeca(os.getId(), item.getReferenciaUuid(), item.getQuantidade()));
+    /** Publica o pedido de reserva (só peças); sem peças não há o que reservar. */
+    private void publicarReserva(OrdemDeServico os, UUID orcamentoUuid, TipoOrcamento tipo, List<ItemOs> pecas) {
+        Map<UUID, Long> porPeca = new LinkedHashMap<>();
+        pecas.forEach(p -> porPeca.merge(p.getReferenciaUuid(), p.getQuantidade(), Long::sum));
+        if (porPeca.isEmpty()) {
+            return;
+        }
+        List<ReservaPecasSolicitadaEvent.PecaReserva> itens = porPeca.entrySet().stream()
+                .map(e -> new ReservaPecasSolicitadaEvent.PecaReserva(e.getKey(), e.getValue()))
+                .toList();
+        eventPublisher.publish(ReservaPecasSolicitadaEvent.of(os.getId(), orcamentoUuid, tipo, itens));
     }
 
     private void validarClienteEVeiculo(UUID clienteUuid, UUID veiculoUuid) {
         if (!clienteQuery.existsActiveById(clienteUuid)) {
             throw AppException.notFound(Messages.get("cliente.not.found", clienteUuid));
         }
-        if (!veiculoQuery.existsActiveByIdAndCliente(veiculoUuid, clienteUuid)) {
-            throw AppException.notFound(Messages.get("veiculo.not.found", veiculoUuid));
+        var veiculo = veiculoQuery.buscarAtivo(veiculoUuid)
+                .orElseThrow(() -> AppException.notFound(Messages.get("veiculo.not.found", veiculoUuid)));
+        if (!clienteUuid.equals(veiculo.clienteUuid())) {
+            throw AppException.unprocessable(Messages.get("os.veiculo.outro.cliente"));
         }
     }
 
@@ -307,11 +494,12 @@ public class OrdemDeServicoService implements OrdemDeServicoServicePort {
                     .filter(CatalogoQueryPort.CatalogoItemSnapshot::ativo)
                     .orElseThrow(() -> AppException.notFound(
                             Messages.get("catalogo.item.not.found", cmd.tipo(), cmd.referenciaUuid())));
+            BigDecimal valor = snapshot.valorUnitario();
             return ItemOs.create(
                     snapshot.referenciaUuid(),
                     snapshot.tipo(),
                     snapshot.descricao(),
-                    snapshot.valorUnitario(),
+                    valor,
                     cmd.quantidade());
         }).toList();
     }

@@ -1,7 +1,7 @@
 package com.fiap.mekano.os.rest.api.dto;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -9,7 +9,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 
 @Schema(description = "Dados completos da Ordem de Serviço")
 public record OrdemDeServicoResponse(
-        UUID id,
+        UUID uuid,
         UUID clienteUuid,
         UUID veiculoUuid,
         String descricaoProblema,
@@ -17,14 +17,15 @@ public record OrdemDeServicoResponse(
         String statusEntrega,
         String motivoCancelamento,
         UUID orcamentoUuid,
-        LocalDateTime dataAprovacao,
+        Instant dataAprovacao,
         UUID mecanicoUuid,
-        LocalDateTime execucaoIniciadaEm,
-        LocalDateTime execucaoFinalizadaEm,
+        Instant execucaoIniciadaEm,
+        Instant execucaoFinalizadaEm,
         String observacaoExecucao,
-        LocalDateTime entregueEm,
+        Instant entregueEm,
         String recebidoPor,
-        LocalDateTime createdAt,
+        Instant criadoEm,
+        Instant atualizadoEm,
         BigDecimal valorTotalItens,
         List<ItemOsResponse> itens
 ) {
