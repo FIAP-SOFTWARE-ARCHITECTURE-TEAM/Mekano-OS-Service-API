@@ -140,24 +140,22 @@ jobs:
 
       - name: Sync Secret from AWS Secrets Manager
         env:
-          JWT_PUBLIC_KEY_PEM: ${{ secrets.JWT_PUBLIC_KEY_PEM }}
           GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
           GHCR_PULL_USER: ${{ vars.GHCR_PULL_USER || github.actor }}
-          OS_SERVICE_SECRET: ${{ secrets.OS_SERVICE_SECRET }}
+          AUTH_SECRETS_PREFIX: mekano/${{ vars.AUTH_ENVIRONMENT || 'dev' }}/auth
           AUTH_API_URL: ${{ vars.AUTH_API_URL }}
         run: |
-          if [ -z "$OS_SERVICE_SECRET" ] || [ -z "$AUTH_API_URL" ]; then
-            echo "Erro: secret OS_SERVICE_SECRET ou variável AUTH_API_URL não configurados no GitHub (RN-046)." >&2
-            exit 1
-          fi
-          if [ -z "$JWT_PUBLIC_KEY_PEM" ]; then
-            echo "Erro: secret JWT_PUBLIC_KEY_PEM não configurado no GitHub." >&2
+          if [ -z "$AUTH_API_URL" ] || [[ "$AUTH_API_URL" == REPLACE_WITH_* ]]; then
+            echo "Erro: variável AUTH_API_URL não configurada no GitHub (output auth_api_endpoint do Mekano-Serverless, RN-046)." >&2
             exit 1
           fi
           if [ -z "$GHCR_PULL_TOKEN" ]; then
             echo "Erro: secret GHCR_PULL_TOKEN não configurado no GitHub (PAT classic com permissão read:packages)." >&2
             exit 1
           fi
+          # Chave pública do JWT e segredo do serviço "os": Secrets Manager do Mekano-Serverless
+          AUTH_DIR="$RUNNER_TEMP/auth"
+          bash .github/scripts/auth-secrets.sh "$AUTH_DIR" os
           kubectl create namespace "${{ env.K8S_NAMESPACE }}" --dry-run=client -o yaml | kubectl apply -f -
           kubectl create secret docker-registry ghcr-pull-secret \
             --namespace "${{ env.K8S_NAMESPACE }}" \
@@ -172,17 +170,15 @@ jobs:
           DB_URL=$(echo "$SECRET_JSON" | jq -r '.jdbc_url')
           DB_USER=$(echo "$SECRET_JSON" | jq -r '.username')
           DB_PASSWORD=$(echo "$SECRET_JSON" | jq -r '.password')
-          printf '%s' "$JWT_PUBLIC_KEY_PEM" > /tmp/publicKey.pem
 
           kubectl create secret generic mekano-os-service-secret \
             --namespace "${{ env.K8S_NAMESPACE }}" \
             --from-literal=DB_URL="$DB_URL" \
             --from-literal=DB_USER="$DB_USER" \
             --from-literal=DB_PASSWORD="$DB_PASSWORD" \
-            --from-literal=OS_SERVICE_SECRET="$OS_SERVICE_SECRET" \
-            --from-file=publicKey.pem=/tmp/publicKey.pem \
+            --from-file=OS_SERVICE_SECRET="$AUTH_DIR/service-secret" \
+            --from-file=publicKey.pem="$AUTH_DIR/publicKey.pem" \
             --dry-run=client -o yaml | kubectl apply -f -
-          rm -f /tmp/publicKey.pem
 
       - name: Apply Kustomize manifests
         run: |

@@ -69,7 +69,7 @@ kubectl apply -k ../../k8s/overlays/prod
 
 ### Secrets e Variables no GitHub Actions
 
-- **Secrets:** `AWS_ROLE_ARN` (OIDC), `JWT_PUBLIC_KEY_PEM` (chave pública EdDSA)
+- **Secrets:** `AWS_ROLE_ARN` (OIDC), `GHCR_PULL_TOKEN`. A chave pública EdDSA e o segredo do serviço `os` são lidos do Secrets Manager do Mekano-Serverless (`mekano/dev/auth/jwt-public-key` e `mekano/dev/auth/servico/os`)
 - **Variables:** `AWS_REGION`, `EKS_CLUSTER_NAME`, `K8S_NAMESPACE`, `TF_STATE_BUCKET`, `TF_STATE_LOCK_TABLE`
 
 ## Documentação
