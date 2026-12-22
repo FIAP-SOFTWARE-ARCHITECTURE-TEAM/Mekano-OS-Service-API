@@ -13,6 +13,11 @@ output "sqs_inbound_queue_arn" {
   value       = aws_sqs_queue.os_inbound.arn
 }
 
+output "sqs_inbound_dlq_url" {
+  description = "URL da DLQ SQS FIFO os-inbound-dlq (OS_INBOUND_DLQ_URL)."
+  value       = aws_sqs_queue.os_inbound_dlq.url
+}
+
 output "sqs_inbound_dlq_arn" {
   description = "ARN da DLQ SQS FIFO os-inbound-dlq."
   value       = aws_sqs_queue.os_inbound_dlq.arn

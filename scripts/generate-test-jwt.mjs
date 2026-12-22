@@ -15,7 +15,7 @@ const payload = b64url({
   iss: 'mekano-api',
   aud: 'mekano-api',
   sub: '00000000-0000-0000-0000-000000000099',
-  groups: ['admin', 'atendente', 'mecanico'],
+  groups: ['administrador'],
   iat: now,
   nbf: now,
   exp: now + 3600,

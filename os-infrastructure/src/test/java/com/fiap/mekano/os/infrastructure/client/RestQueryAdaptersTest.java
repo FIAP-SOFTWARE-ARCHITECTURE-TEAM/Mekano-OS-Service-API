@@ -2,25 +2,22 @@ package com.fiap.mekano.os.infrastructure.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.Optional;
+import java.util.ArrayList;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.fiap.mekano.os.domain.exception.AppException;
 import com.fiap.mekano.os.domain.model.TipoItemOs;
 import com.fiap.mekano.os.infrastructure.client.dto.ClienteClientResponse;
-import com.fiap.mekano.os.infrastructure.client.dto.MovimentarEstoqueClientRequest;
 import com.fiap.mekano.os.infrastructure.client.dto.PecaClientResponse;
 import com.fiap.mekano.os.infrastructure.client.dto.ServicoClientResponse;
 import com.fiap.mekano.os.infrastructure.client.dto.VeiculoClientResponse;
@@ -28,7 +25,6 @@ import com.fiap.mekano.os.infrastructure.client.dto.VeiculoClientResponse;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MultivaluedHashMap;
-import jakarta.ws.rs.core.Response;
 
 @ExtendWith(MockitoExtension.class)
 class RestQueryAdaptersTest {
@@ -37,23 +33,39 @@ class RestQueryAdaptersTest {
     private static final UUID VEICULO = UUID.randomUUID();
     private static final UUID PECA = UUID.randomUUID();
     private static final UUID SERVICO = UUID.randomUUID();
-    private static final UUID OS = UUID.randomUUID();
 
     @Mock
     RegistryApiRestClient client;
 
-    @Mock
-    SuppliesApiRestClient suppliesClient;
-
     @Test
-    void authorizationHeaderFactoryPropagaBearer() {
-        var factory = new AuthorizationHeaderFactory();
+    void authorizationHeaderFactoryPropagaBearerSemSegredoConfigurado() {
+        var factory = new AuthorizationHeaderFactory(
+                new ServiceTokenProvider(null, "os", Optional.empty()));
         var incoming = new MultivaluedHashMap<String, String>();
         incoming.putSingle(HttpHeaders.AUTHORIZATION, "Bearer token-123");
 
         var out = factory.update(incoming, new MultivaluedHashMap<>());
         assertThat(out.getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer token-123");
         assertThat(factory.update(null, new MultivaluedHashMap<>())).isEmpty();
+    }
+
+    @Test
+    void authorizationHeaderFactoryUsaTokenDeServicoEmCache() {
+        var logins = new ArrayList<AuthServiceRestClient.Credentials>();
+        AuthServiceRestClient auth = credentials -> {
+            logins.add(credentials);
+            return new AuthServiceRestClient.Token("token-os", 900);
+        };
+        var factory = new AuthorizationHeaderFactory(
+                new ServiceTokenProvider(auth, "os", Optional.of("segredo")));
+        var incoming = new MultivaluedHashMap<String, String>();
+        incoming.putSingle(HttpHeaders.AUTHORIZATION, "Bearer token-do-execution");
+
+        assertThat(factory.update(incoming, new MultivaluedHashMap<>()).getFirst(HttpHeaders.AUTHORIZATION))
+                .isEqualTo("Bearer token-os");
+        assertThat(factory.update(null, new MultivaluedHashMap<>()).getFirst(HttpHeaders.AUTHORIZATION))
+                .isEqualTo("Bearer token-os");
+        assertThat(logins).containsExactly(new AuthServiceRestClient.Credentials("os", "segredo"));
     }
 
     @Test
@@ -74,18 +86,25 @@ class RestQueryAdaptersTest {
     }
 
     @Test
-    void veiculoAdapterValidaAtivoEDono() {
+    void veiculoAdapterDevolveSnapshotDoAtivoEVazioParaInativoOu404() {
         var adapter = new VeiculoQueryRestAdapter(client);
 
         when(client.getVeiculo(VEICULO)).thenReturn(new VeiculoClientResponse(VEICULO, CLIENTE, true));
-        assertThat(adapter.existsActiveByIdAndCliente(VEICULO, CLIENTE)).isTrue();
-        assertThat(adapter.existsActiveByIdAndCliente(VEICULO, UUID.randomUUID())).isFalse();
+        var snapshot = adapter.buscarAtivo(VEICULO).orElseThrow();
+        assertThat(snapshot.clienteUuid()).isEqualTo(CLIENTE);
+        assertThat(snapshot.uuid()).isEqualTo(VEICULO);
 
         when(client.getVeiculo(VEICULO)).thenReturn(new VeiculoClientResponse(VEICULO, CLIENTE, false));
-        assertThat(adapter.existsActiveByIdAndCliente(VEICULO, CLIENTE)).isFalse();
+        assertThat(adapter.buscarAtivo(VEICULO)).isEmpty();
 
-        when(client.getVeiculo(VEICULO)).thenThrow(new WebApplicationException(404));
-        assertThat(adapter.existsActiveByIdAndCliente(VEICULO, CLIENTE)).isFalse();
+        when(client.getVeiculo(VEICULO)).thenReturn(null);
+        assertThat(adapter.buscarAtivo(VEICULO)).isEmpty();
+
+        doThrow(new WebApplicationException(404)).when(client).getVeiculo(VEICULO);
+        assertThat(adapter.buscarAtivo(VEICULO)).isEmpty();
+
+        doThrow(new WebApplicationException(500)).when(client).getVeiculo(VEICULO);
+        assertThatThrownBy(() -> adapter.buscarAtivo(VEICULO)).isInstanceOf(WebApplicationException.class);
     }
 
     @Test
@@ -116,26 +135,4 @@ class RestQueryAdaptersTest {
         assertThat(adapter.buscarItem(SERVICO, TipoItemOs.SERVICO)).isEmpty();
     }
 
-    @Test
-    void suppliesAdapterEnviaMovimentosEConverte409EmAppException() {
-        var adapter = new SuppliesEstoqueRestAdapter(suppliesClient);
-        when(suppliesClient.movimentar(any())).thenReturn(Response.status(201).build());
-
-        adapter.reservarPeca(OS, PECA, 2L);
-        adapter.consumirPeca(OS, PECA, 2L);
-        adapter.liberarReservaPeca(OS, PECA, 2L);
-
-        ArgumentCaptor<MovimentarEstoqueClientRequest> captor =
-                ArgumentCaptor.forClass(MovimentarEstoqueClientRequest.class);
-        verify(suppliesClient, org.mockito.Mockito.times(3)).movimentar(captor.capture());
-        assertThat(captor.getAllValues()).extracting(MovimentarEstoqueClientRequest::tipo)
-                .containsExactly("RESERVA", "CONSUMO", "LIBERACAO");
-        assertThat(captor.getAllValues().get(0).origem()).isEqualTo("EXTERNO");
-        assertThat(captor.getAllValues().get(0).idempotencyKey()).isEqualTo("os:" + OS + ":reserva:" + PECA);
-
-        doThrow(new WebApplicationException(409)).when(suppliesClient).movimentar(any());
-        assertThatThrownBy(() -> adapter.reservarPeca(OS, PECA, 5L))
-                .isInstanceOf(AppException.class)
-                .extracting(e -> ((AppException) e).getStatus()).isEqualTo(409);
-    }
 }

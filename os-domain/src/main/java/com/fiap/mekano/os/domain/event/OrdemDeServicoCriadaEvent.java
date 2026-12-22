@@ -25,7 +25,7 @@ public record OrdemDeServicoCriadaEvent(
     public static OrdemDeServicoCriadaEvent of(UUID osUuid, UUID clienteUuid, UUID veiculoUuid,
                                                String descricaoProblema) {
         return new OrdemDeServicoCriadaEvent(
-                UUID.randomUUID(), osUuid, clienteUuid, veiculoUuid, descricaoProblema, LocalDateTime.now());
+                UUID.randomUUID(), osUuid, clienteUuid, veiculoUuid, descricaoProblema, OsDomainEvent.agoraUtc());
     }
 
     @Override

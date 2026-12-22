@@ -10,17 +10,16 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
+import com.fiap.mekano.os.domain.exception.AppException;
 import com.fiap.mekano.os.domain.model.OrdemDeServico;
 import com.fiap.mekano.os.domain.model.StatusOS;
 import com.fiap.mekano.os.domain.port.in.CancelarOSCommand;
 import com.fiap.mekano.os.domain.port.in.EntregarOSCommand;
 import com.fiap.mekano.os.domain.port.in.FinalizarDiagnosticoCommand;
-import com.fiap.mekano.os.domain.port.in.FinalizarExecucaoCommand;
 import com.fiap.mekano.os.domain.port.in.IniciarExecucaoCommand;
 import com.fiap.mekano.os.domain.port.in.OrdemDeServicoServicePort;
 import com.fiap.mekano.os.rest.api.dto.CreateOrdemDeServicoRequest;
 import com.fiap.mekano.os.rest.api.dto.FinalizarDiagnosticoRequest;
-import com.fiap.mekano.os.rest.api.dto.FinalizarExecucaoRequest;
 import com.fiap.mekano.os.rest.api.dto.IniciarExecucaoRequest;
 import com.fiap.mekano.os.rest.api.dto.MotivoRequest;
 import com.fiap.mekano.os.rest.api.dto.OrdemDeServicoPageResponse;
@@ -29,7 +28,7 @@ import com.fiap.mekano.os.rest.api.dto.RecebidoPorRequest;
 import com.fiap.mekano.os.rest.api.dto.TempoMedioResponse;
 import com.fiap.mekano.os.rest.api.mapper.OrdemDeServicoDtoMapper;
 
-import jakarta.annotation.security.PermitAll;
+import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.validation.Valid;
@@ -49,50 +48,63 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
 
-/** Resource REST para o ciclo de vida das Ordens de Serviço. */
+/**
+ * Resource REST para o ciclo de vida das Ordens de Serviço. Todo endpoint exige JWT (RN-046); a matriz
+ * de perfis está em SECURITY §2.2 (o administrador herda recepcionista, mecânico e almoxarife).
+ * Transição de estado inválida responde 409 (ADR-004).
+ */
 @Path("/os")
 @RequestScoped
 @Produces(MediaType.APPLICATION_JSON)
 @Tag(name = "Ordens de Serviço", description = "Gerenciamento de OS")
 public class OrdemDeServicoResource {
 
+    static final String RECEPCIONISTA = "recepcionista";
+    static final String MECANICO = "mecanico";
+    static final String ALMOXARIFE = "almoxarife";
+    static final String CLIENTE = "cliente";
+    static final String SERVICO_EXECUTION = "service:execution";
+
     private final OrdemDeServicoServicePort osService;
     private final OrdemDeServicoDtoMapper mapper;
+    private final SecurityIdentity identity;
 
-    public OrdemDeServicoResource(OrdemDeServicoServicePort osService, OrdemDeServicoDtoMapper mapper) {
+    public OrdemDeServicoResource(OrdemDeServicoServicePort osService, OrdemDeServicoDtoMapper mapper,
+                                  SecurityIdentity identity) {
         this.osService = osService;
         this.mapper = mapper;
+        this.identity = identity;
     }
 
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
-    //@RolesAllowed({ "admin", "atendente" })
+    @RolesAllowed(RECEPCIONISTA)
     @Operation(summary = "Criar nova OS")
     @APIResponse(responseCode = "201", description = "OS criada com sucesso")
     public Response create(@NotNull @Valid CreateOrdemDeServicoRequest request, @Context UriInfo uriInfo) {
         OrdemDeServico os = osService.create(mapper.toCommand(request));
         OrdemDeServicoResponse response = mapper.toResponse(os);
-        URI location = uriInfo.getAbsolutePathBuilder().path(response.id().toString()).build();
+        URI location = uriInfo.getAbsolutePathBuilder().path(response.uuid().toString()).build();
         return Response.created(location).entity(response).build();
     }
 
     @GET
-    //@RolesAllowed({ "admin", "atendente", "mecanico" })
+    @RolesAllowed({ RECEPCIONISTA, MECANICO })
     @Operation(summary = "Listar OS (paginado)")
     public Response listAll(
             @QueryParam("page") @DefaultValue("0") int page,
-            @QueryParam("size") @DefaultValue("10") int size,
+            @QueryParam("size") @DefaultValue("20") int size,
             @QueryParam("sort") @DefaultValue("createdAt,desc") String sort) {
-        var content = osService.findAll(page, size, sort).stream().map(mapper::toResponse).toList();
+        int tamanho = limitarTamanho(size);
+        var content = osService.findAll(page, tamanho, sort).stream().map(mapper::toResponse).toList();
         long total = osService.countAll();
-        int totalPages = size > 0 ? (int) Math.ceil((double) total / size) : 0;
-        return Response.ok(new OrdemDeServicoPageResponse(content, page, size, total, totalPages)).build();
+        return Response.ok(pagina(content, page, tamanho, total)).build();
     }
 
     @GET
     @Path("/filtro")
-    //@RolesAllowed({ "admin", "atendente", "mecanico" })
-    @Operation(summary = "Listar OS com filtros ordenadas por prioridade de status")
+    @RolesAllowed({ RECEPCIONISTA, MECANICO })
+    @Operation(summary = "Listar OS por filtros, na ordem da fila (status e antiguidade, sem finalizadas e entregues)")
     public Response findAllWithFilters(
             @QueryParam("status") StatusOS status,
             @QueryParam("clienteId") UUID clienteId,
@@ -100,18 +112,20 @@ public class OrdemDeServicoResource {
             @QueryParam("dataInicio") LocalDate dataInicio,
             @QueryParam("dataFim") LocalDate dataFim,
             @QueryParam("page") @DefaultValue("0") int page,
-            @QueryParam("size") @DefaultValue("10") int size) {
+            @QueryParam("size") @DefaultValue("20") int size) {
         LocalDateTime inicio = dataInicio != null ? dataInicio.atStartOfDay() : null;
         LocalDateTime fim = dataFim != null ? dataFim.atTime(LocalTime.MAX) : null;
-        var content = osService.findAllWithFilters(status, clienteId, veiculoId, inicio, fim, page, size)
+        int tamanho = limitarTamanho(size);
+        var content = osService.findAllWithFilters(status, clienteId, veiculoId, inicio, fim, page, tamanho)
                 .stream().map(mapper::toResponse).toList();
-        return Response.ok(content).build();
+        long total = osService.countAllWithFilters(status, clienteId, veiculoId, inicio, fim);
+        return Response.ok(pagina(content, page, tamanho, total)).build();
     }
 
     @GET
     @Path("/tempo-medio")
-    //@RolesAllowed({ "admin", "atendente" })
-    @Operation(summary = "Tempo médio de execução de OS com breakdown por mecânico")
+    @RolesAllowed(RECEPCIONISTA)
+    @Operation(summary = "Tempo médio de execução de OS (inclui o tempo pausado) com breakdown por mecânico")
     public Response getTempoMedio(
             @QueryParam("dataInicio") LocalDate dataInicio,
             @QueryParam("dataFim") LocalDate dataFim) {
@@ -124,25 +138,39 @@ public class OrdemDeServicoResource {
 
     @GET
     @Path("/{id}/status")
-    @PermitAll
-    @Operation(summary = "Consultar status da OS (endpoint público)")
+    @RolesAllowed({ RECEPCIONISTA, MECANICO, ALMOXARIFE, CLIENTE, SERVICO_EXECUTION })
+    @Operation(summary = "Consultar status da OS (autenticado; o cliente só vê a própria OS)")
     public Response getStatus(@PathParam("id") UUID id) {
-        return Response.ok(mapper.toStatusResponse(osService.findById(id))).build();
+        OrdemDeServico os = osService.findById(id);
+        garantirAcessoDoCliente(os);
+        return Response.ok(mapper.toStatusResponse(os)).build();
+    }
+
+    @GET
+    @Path("/{id}/detalhamento")
+    @RolesAllowed({ RECEPCIONISTA, MECANICO, CLIENTE })
+    @Operation(summary = "Detalhamento da OS: itens, orçamento, entrega e histórico de status")
+    public Response detalhamento(@PathParam("id") UUID id) {
+        var detalhe = osService.detalhar(id);
+        garantirAcessoDoCliente(detalhe.os());
+        return Response.ok(mapper.toDetalheResponse(detalhe)).build();
     }
 
     @GET
     @Path("/{id}")
-    //@RolesAllowed({ "admin", "atendente", "mecanico" })
+    @RolesAllowed({ RECEPCIONISTA, MECANICO, CLIENTE })
     @Operation(summary = "Buscar OS por ID")
     public Response getById(@PathParam("id") UUID id) {
-        return Response.ok(mapper.toResponse(osService.findById(id))).build();
+        OrdemDeServico os = osService.findById(id);
+        garantirAcessoDoCliente(os);
+        return Response.ok(mapper.toResponse(os)).build();
     }
 
     @PUT
     @Path("/{id}")
     @Consumes(MediaType.APPLICATION_JSON)
-    //@RolesAllowed({ "admin", "atendente" })
-    @Operation(summary = "Atualizar dados da OS (permitido apenas em RECEBIDA)")
+    @RolesAllowed(RECEPCIONISTA)
+    @Operation(summary = "Atualizar dados da OS (permitido apenas em RECEBIDA; 409 nos demais)")
     public Response update(@PathParam("id") UUID id, @NotNull @Valid CreateOrdemDeServicoRequest request) {
         OrdemDeServico os = osService.update(id, mapper.toCommand(request));
         return Response.ok(mapper.toResponse(os)).build();
@@ -150,7 +178,7 @@ public class OrdemDeServicoResource {
 
     @PUT
     @Path("/{id}/iniciar-diagnostico")
-    //@RolesAllowed({ "mecanico", "admin" })
+    @RolesAllowed({ MECANICO, SERVICO_EXECUTION })
     @Operation(summary = "Iniciar diagnóstico da OS")
     public Response iniciarDiagnostico(@PathParam("id") UUID id) {
         return Response.ok(mapper.toResponse(osService.iniciarDiagnostico(id))).build();
@@ -159,7 +187,7 @@ public class OrdemDeServicoResource {
     @PUT
     @Path("/{id}/finalizar-diagnostico")
     @Consumes(MediaType.APPLICATION_JSON)
-    //@RolesAllowed({ "mecanico", "admin" })
+    @RolesAllowed({ MECANICO, SERVICO_EXECUTION })
     @Operation(summary = "Finalizar diagnóstico e publicar evento para Orçamento")
     public Response finalizarDiagnostico(@PathParam("id") UUID id, @NotNull @Valid FinalizarDiagnosticoRequest request) {
         var command = new FinalizarDiagnosticoCommand(
@@ -170,7 +198,7 @@ public class OrdemDeServicoResource {
     @PUT
     @Path("/{id}/iniciar-execucao")
     @Consumes(MediaType.APPLICATION_JSON)
-    //@RolesAllowed({ "mecanico", "admin" })
+    @RolesAllowed({ MECANICO, SERVICO_EXECUTION })
     @Operation(summary = "Iniciar execução da OS")
     public Response iniciarExecucao(@PathParam("id") UUID id, @NotNull @Valid IniciarExecucaoRequest request) {
         var command = new IniciarExecucaoCommand(id, request.getMecanicoUuid(), request.getObservacao());
@@ -178,21 +206,10 @@ public class OrdemDeServicoResource {
     }
 
     @PUT
-    @Path("/{id}/finalizar-execucao")
-    @Consumes(MediaType.APPLICATION_JSON)
-    //@RolesAllowed({ "mecanico", "admin" })
-    @Operation(summary = "Finalizar execução da OS")
-    public Response finalizarExecucao(@PathParam("id") UUID id, FinalizarExecucaoRequest request) {
-        String observacao = request != null ? request.getObservacao() : null;
-        return Response.ok(mapper.toResponse(osService.finalizarExecucao(new FinalizarExecucaoCommand(id, observacao))))
-                .build();
-    }
-
-    @PUT
     @Path("/{id}/cancelar")
     @Consumes(MediaType.APPLICATION_JSON)
-    //@RolesAllowed({ "admin", "atendente" })
-    @Operation(summary = "Cancelar OS")
+    @RolesAllowed({ RECEPCIONISTA, MECANICO })
+    @Operation(summary = "Cancelar OS até Em execução (Finalizada, Entregue e Cancelada respondem 409; cliente não cancela)")
     public Response cancelar(@PathParam("id") UUID id, @NotNull @Valid MotivoRequest request) {
         return Response.ok(mapper.toResponse(osService.cancelar(new CancelarOSCommand(id, request.getMotivo()))))
                 .build();
@@ -201,10 +218,28 @@ public class OrdemDeServicoResource {
     @PATCH
     @Path("/{id}/entregar")
     @Consumes(MediaType.APPLICATION_JSON)
-    //@RolesAllowed({ "admin", "atendente" })
-    @Operation(summary = "Registrar entrega do veículo ao cliente")
+    @RolesAllowed(RECEPCIONISTA)
+    @Operation(summary = "Registrar entrega do veículo (Finalizada com entrega liberada, ou Cancelada)")
     public Response entregar(@PathParam("id") UUID id, @NotNull @Valid RecebidoPorRequest request) {
         return Response.ok(mapper.toResponse(osService.entregar(new EntregarOSCommand(id, request.getRecebidoPor()))))
                 .build();
+    }
+
+    /** O cliente consulta só a própria OS: compara o {@code sub} do token com o dono do recurso (403, ERR-071). */
+    private void garantirAcessoDoCliente(OrdemDeServico os) {
+        boolean somenteCliente = identity.getRoles().contains(CLIENTE) && identity.getRoles().size() == 1;
+        if (somenteCliente && !os.getClienteUuid().toString().equals(identity.getPrincipal().getName())) {
+            throw AppException.forbidden("Perfil sem permissão: a OS pertence a outro cliente");
+        }
+    }
+
+    private static int limitarTamanho(int size) {
+        return Math.min(Math.max(size, 1), 100);
+    }
+
+    private OrdemDeServicoPageResponse pagina(java.util.List<OrdemDeServicoResponse> content, int page, int size,
+                                              long total) {
+        int totalPages = (int) Math.ceil((double) total / size);
+        return new OrdemDeServicoPageResponse(content, page, size, total, totalPages);
     }
 }

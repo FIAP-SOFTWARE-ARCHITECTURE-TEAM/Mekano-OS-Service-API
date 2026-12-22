@@ -22,7 +22,7 @@ public record OSExecucaoIniciadaEvent(
 
     public static OSExecucaoIniciadaEvent of(UUID osUuid, UUID mecanicoUuid, String observacao) {
         return new OSExecucaoIniciadaEvent(
-                UUID.randomUUID(), osUuid, mecanicoUuid, observacao, LocalDateTime.now());
+                UUID.randomUUID(), osUuid, mecanicoUuid, observacao, OsDomainEvent.agoraUtc());
     }
 
     @Override

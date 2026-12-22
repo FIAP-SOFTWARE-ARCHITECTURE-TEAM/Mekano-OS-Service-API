@@ -26,7 +26,7 @@ public class CreateOrdemDeServicoRequest {
     @Schema(description = "UUID do veículo")
     private UUID veiculoUuid;
 
-    @NotBlank
+    @NotBlank(message = "Descrição do problema é obrigatória")
     @Schema(description = "Descrição do problema relatado", example = "Barulho no freio dianteiro")
     private String descricaoProblema;
 

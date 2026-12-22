@@ -28,7 +28,7 @@ public record OSFinalizadaEvent(
 
     public static OSFinalizadaEvent of(UUID osUuid, UUID clienteUuid, UUID orcamentoUuid, BigDecimal valorTotal) {
         return new OSFinalizadaEvent(
-                UUID.randomUUID(), osUuid, clienteUuid, orcamentoUuid, valorTotal, LocalDateTime.now());
+                UUID.randomUUID(), osUuid, clienteUuid, orcamentoUuid, valorTotal, OsDomainEvent.agoraUtc());
     }
 
     @Override

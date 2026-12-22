@@ -13,7 +13,7 @@ import lombok.Setter;
 @Schema(description = "Dados de retirada do veículo")
 public class RecebidoPorRequest {
 
-    @NotBlank
+    @NotBlank(message = "Informe quem recebeu o veículo")
     @Schema(description = "Nome de quem recebeu o veículo", example = "João da Silva")
     private String recebidoPor;
 }

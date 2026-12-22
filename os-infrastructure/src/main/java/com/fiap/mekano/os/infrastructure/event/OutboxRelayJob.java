@@ -1,6 +1,7 @@
 package com.fiap.mekano.os.infrastructure.event;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,16 +30,19 @@ public class OutboxRelayJob {
     private static final int BATCH_SIZE = 20;
 
     private final OutboxEventPanacheRepository repository;
+    private final EventosMetricas metricas;
     private final SnsClient snsClient;
     private final String topicArn;
     private final boolean relayEnabled;
 
     public OutboxRelayJob(
             OutboxEventPanacheRepository repository,
+            EventosMetricas metricas,
             SnsClient snsClient,
             @ConfigProperty(name = "mekano.events.topic-arn") Optional<String> topicArn,
             @ConfigProperty(name = "mekano.events.relay-enabled", defaultValue = "false") boolean relayEnabled) {
         this.repository = repository;
+        this.metricas = metricas;
         this.snsClient = snsClient;
         this.topicArn = topicArn.orElse("");
         this.relayEnabled = relayEnabled;
@@ -75,7 +79,7 @@ public class OutboxRelayJob {
                     .build();
             snsClient.publish(request);
             event.setStatus("PUBLISHED");
-            event.setPublishedAt(LocalDateTime.now());
+            event.setPublishedAt(LocalDateTime.now(ZoneOffset.UTC));
             event.setLastError(null);
         } catch (Exception e) {
             int nextAttempts = event.getAttempts() + 1;
@@ -83,6 +87,9 @@ public class OutboxRelayJob {
             event.setLastError(e.getMessage());
             if (nextAttempts >= MAX_ATTEMPTS) {
                 event.setStatus("FAILED");
+                metricas.falhaDefinitivaOutbox();
+                Log.errorf("Falha definitiva ao publicar o evento %s (%s) da OS %s apos %d tentativas: %s",
+                        event.getEventId(), event.getEventType(), event.getAggregateId(), nextAttempts, e.getMessage());
             }
             Log.warnf("Falha ao publicar outbox event %s (%s): %s",
                     event.getEventId(), event.getEventType(), e.getMessage());

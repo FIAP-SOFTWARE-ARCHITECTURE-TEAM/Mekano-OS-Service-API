@@ -20,7 +20,7 @@ public record OSCanceladaEvent(
     }
 
     public static OSCanceladaEvent of(UUID osUuid, UUID orcamentoUuid, String motivo) {
-        return new OSCanceladaEvent(UUID.randomUUID(), osUuid, orcamentoUuid, motivo, LocalDateTime.now());
+        return new OSCanceladaEvent(UUID.randomUUID(), osUuid, orcamentoUuid, motivo, OsDomainEvent.agoraUtc());
     }
 
     @Override

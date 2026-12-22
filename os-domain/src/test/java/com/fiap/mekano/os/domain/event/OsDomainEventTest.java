@@ -9,8 +9,10 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.fiap.mekano.os.domain.model.Ator;
 import com.fiap.mekano.os.domain.model.ItemOs;
 import com.fiap.mekano.os.domain.model.StatusOS;
+import com.fiap.mekano.os.domain.model.TipoOrcamento;
 import com.fiap.mekano.os.domain.model.TipoItemOs;
 
 class OsDomainEventTest {
@@ -33,7 +35,7 @@ class OsDomainEventTest {
         OSCanceladaEvent canc = OSCanceladaEvent.of(OS_ID, ORCAMENTO_ID, "Desistência");
         OSEntregueEvent ent = OSEntregueEvent.of(OS_ID, "Maria");
         OsTransitionedEvent trans = OsTransitionedEvent.of(
-                OS_ID, StatusOS.RECEBIDA, StatusOS.EM_DIAGNOSTICO, "Diagnóstico iniciado");
+                OS_ID, StatusOS.RECEBIDA, StatusOS.EM_DIAGNOSTICO, "Diagnóstico iniciado", Ator.SISTEMA);
 
         assertThat(List.of(criada, diag, exec, fin, canc, ent, trans))
                 .allSatisfy(ev -> {
@@ -78,7 +80,47 @@ class OsDomainEventTest {
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> OSEntregueEvent.of(null, "x"))
                 .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> OsTransitionedEvent.of(OS_ID, StatusOS.RECEBIDA, null, "x"))
+        assertThatThrownBy(() -> OsTransitionedEvent.of(OS_ID, StatusOS.RECEBIDA, null, "x", Ator.SISTEMA))
+                .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void transicaoCarregaAutorEPerfil() {
+        var ev = OsTransitionedEvent.of(OS_ID, null, StatusOS.RECEBIDA, "OS criada", new Ator("u-1", "RECEPCIONISTA"));
+        assertThat(ev.usuarioId()).isEqualTo("u-1");
+        assertThat(ev.perfil()).isEqualTo("RECEPCIONISTA");
+        assertThat(ev.statusAnterior()).isNull();
+        assertThat(OsTransitionedEvent.of(OS_ID, null, StatusOS.RECEBIDA, null, Ator.SISTEMA).perfil())
+                .isEqualTo("SISTEMA");
+    }
+
+    @Test
+    void timestampDosEventosEmUtcNoFormatoDoContrato() {
+        var ev = OSEntregueEvent.of(OS_ID, "Maria");
+        assertThat(ev.occurredAt().getNano()).isZero();
+        assertThat(OsDomainEvent.formatar(ev.occurredAt())).matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z");
+        assertThat(OsDomainEvent.formatar(java.time.LocalDateTime.of(2026, 12, 21, 9, 5, 7, 999)))
+                .isEqualTo("2026-12-21T09:05:07Z");
+    }
+
+    @Test
+    void reservaERefazerOrcamentoCarregamTipoEItensImutaveis() {
+        var reserva = ReservaPecasSolicitadaEvent.of(OS_ID, ORCAMENTO_ID, TipoOrcamento.INICIAL,
+                List.of(new ReservaPecasSolicitadaEvent.PecaReserva(UUID.randomUUID(), 2)));
+        var refazer = RefazerOrcamentoSolicitadoEvent.of(OS_ID, ORCAMENTO_ID, TipoOrcamento.ADENDO,
+                List.of(new RefazerOrcamentoSolicitadoEvent.ItemRecusado(UUID.randomUUID(), "inativa")));
+
+        assertThat(reserva.eventType()).isEqualTo("ReservaPecasSolicitada");
+        assertThat(reserva.tipo()).isEqualTo(TipoOrcamento.INICIAL);
+        assertThat(refazer.eventType()).isEqualTo("RefazerOrcamentoSolicitado");
+        assertThatThrownBy(() -> reserva.itens().add(null)).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(ReservaPecasSolicitadaEvent.of(OS_ID, ORCAMENTO_ID, TipoOrcamento.ADENDO, null).itens()).isEmpty();
+        assertThat(RefazerOrcamentoSolicitadoEvent.of(OS_ID, ORCAMENTO_ID, TipoOrcamento.ADENDO, null).itens()).isEmpty();
+        assertThatThrownBy(() -> ReservaPecasSolicitadaEvent.of(OS_ID, null, TipoOrcamento.INICIAL, List.of()))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new ReservaPecasSolicitadaEvent.PecaReserva(null, 1))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new RefazerOrcamentoSolicitadoEvent.ItemRecusado(null, "x"))
                 .isInstanceOf(NullPointerException.class);
     }
 }

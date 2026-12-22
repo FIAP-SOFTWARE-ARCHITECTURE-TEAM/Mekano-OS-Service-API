@@ -23,7 +23,6 @@ public interface OrdemDeServicoEntityMapper {
         List<ItemOs> itens = entity.getItens() == null
                 ? List.of()
                 : entity.getItens().stream()
-                        .filter(i -> Boolean.TRUE.equals(i.getIsActive()))
                         .map(this::toItemDomain)
                         .toList();
 
@@ -45,7 +44,8 @@ public interface OrdemDeServicoEntityMapper {
                 entity.getRecebidoPor(),
                 entity.getCreatedAt(),
                 entity.getVersion(),
-                itens);
+                itens,
+                entity.getUpdatedAt());
     }
 
     default ItemOs toItemDomain(ItemOsEntity entity) {
@@ -59,7 +59,9 @@ public interface OrdemDeServicoEntityMapper {
                 entity.getDescricao(),
                 entity.getValorUnitario(),
                 entity.getQuantidade(),
-                entity.getCreatedAt());
+                entity.getCreatedAt(),
+                entity.getOrcamentoOrigemUuid(),
+                !Boolean.FALSE.equals(entity.getIsActive()));
     }
 
     default OrdemDeServicoEntity toEntity(OrdemDeServico os) {
@@ -85,7 +87,7 @@ public interface OrdemDeServicoEntityMapper {
         entity.setCreatedAt(os.getCreatedAt());
         entity.setVersion(os.getVersion());
 
-        List<ItemOsEntity> itens = os.getItens().stream().map(this::toItemEntity).toList();
+        List<ItemOsEntity> itens = os.getTodosItens().stream().map(this::toItemEntity).toList();
         entity.substituirItens(itens);
         return entity;
     }
@@ -102,6 +104,9 @@ public interface OrdemDeServicoEntityMapper {
         entity.setValorUnitario(item.getValorUnitario());
         entity.setQuantidade(item.getQuantidade());
         entity.setCreatedAt(item.getCreatedAt());
+        entity.setOrcamentoOrigemUuid(item.getOrcamentoOrigemUuid());
+        // is_active = false marca item de adendo ainda fora do escopo (pendente de aprovacao)
+        entity.setIsActive(item.isNoEscopo());
         return entity;
     }
 }
