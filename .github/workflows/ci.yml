@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, develop ]
   pull_request:
     branches: [ main, develop ]
 
@@ -12,6 +12,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -89,3 +91,27 @@ jobs:
         run: |
           docker compose down -v
           kill ${MOCK_PID} 2>/dev/null || true
+
+      # A branch principal deste projeto no SonarCloud é a develop (padrão do repositório). Se ela for
+      # renomeada para main no SonarCloud, definir a variável SONAR_MAIN_BRANCH=main no repositório.
+      # RN-053: falha o CI se o quality gate reprovar. Único caso de pulo em PR: fork (sem secrets).
+      # O plano Free só analisa a branch principal e PRs voltados para ela.
+      - name: SonarCloud (quality gate)
+        if: >
+          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+          && github.base_ref == (vars.SONAR_MAIN_BRANCH || 'develop')) ||
+          (github.event_name == 'push' && github.ref_name == (vars.SONAR_MAIN_BRANCH || 'develop'))
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::error::Secret SONAR_TOKEN ausente. Cadastre-o em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          ./mvnw -B -ntp test-compile org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
+            -Dsonar.organization=fiap-software-architecture-team \
+            -Dsonar.projectKey=FIAP-SOFTWARE-ARCHITECTURE-TEAM_Mekano-OS-Service-API \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.qualitygate.wait=true \
+            -Dsonar.coverage.jacoco.xmlReportPaths="$GITHUB_WORKSPACE/os-rest/target/site/jacoco-aggregate/jacoco.xml","$GITHUB_WORKSPACE/os-rest/target/site/jacoco/jacoco.xml" \
+            '-Dsonar.coverage.exclusions=**/*Dto.java,**/*Request.java,**/*Response.java,**/*ExceptionMapper.java,**/*Config.java,**/*Resource.java,**/*Entity.java,**/*PanacheRepository*.java'
