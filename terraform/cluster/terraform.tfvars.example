@@ -1,0 +1,12 @@
+aws_region      = "us-east-1"
+environment     = "prod"
+cluster_name    = "mekano-eks"
+cluster_version = "1.32"
+
+node_instance_types = ["t3.medium"]
+node_min_size       = 2
+node_max_size       = 5
+node_desired_size   = 2
+
+# Roles de CD dos outros serviços, se diferentes da role que aplica o Terraform (ARNs, não segredos).
+# admin_principal_arns = ["arn:aws:iam::<conta>:role/<role-de-cd>"]

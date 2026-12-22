@@ -1,0 +1,44 @@
+name: Terraform Validate
+
+# Gate estático da infraestrutura (TEST_STRATEGY: terraform fmt -check e validate).
+# Não usa credenciais da AWS: init sem backend.
+
+on:
+  pull_request:
+    branches: [ main, develop ]
+    paths:
+      - 'terraform/**'
+      - '.github/workflows/terraform-validate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    name: terraform fmt/validate (${{ matrix.dir }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [network, cluster, database, app]
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: '1.10.5'
+
+      - name: Terraform fmt
+        run: terraform fmt -check -recursive -diff
+        working-directory: terraform/${{ matrix.dir }}
+
+      - name: Terraform init (sem backend)
+        run: terraform init -backend=false -input=false
+        working-directory: terraform/${{ matrix.dir }}
+
+      - name: Terraform validate
+        run: terraform validate
+        working-directory: terraform/${{ matrix.dir }}
