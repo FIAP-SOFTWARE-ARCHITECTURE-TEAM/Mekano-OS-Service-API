@@ -34,7 +34,7 @@ class PostgresMigrationsTest {
 
             var resultado = Flyway.configure().dataSource(dataSource).load().migrate();
 
-            assertThat(resultado.migrationsExecuted).isEqualTo(5);
+            assertThat(resultado.migrationsExecuted).isEqualTo(6);
             assertThatCode(() -> validarMapeamento(dataSource)).doesNotThrowAnyException();
         }
     }

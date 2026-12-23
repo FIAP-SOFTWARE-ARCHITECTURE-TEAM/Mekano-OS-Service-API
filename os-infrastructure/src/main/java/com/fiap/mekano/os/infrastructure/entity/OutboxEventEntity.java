@@ -54,6 +54,13 @@ public class OutboxEventEntity extends PanacheEntityBase {
     @Column(name = "published_at")
     private LocalDateTime publishedAt;
 
+    /** Contexto W3C e correlacao de quem gravou o evento, para o relay propagar (RN-056). */
+    @Column(name = "trace_parent", length = 55)
+    private String traceParent;
+
+    @Column(name = "correlation_id", length = 100)
+    private String correlationId;
+
     @PrePersist
     void prePersist() {
         if (createdAt == null) {

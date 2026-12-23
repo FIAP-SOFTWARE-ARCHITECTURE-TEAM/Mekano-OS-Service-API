@@ -1,5 +1,8 @@
 package com.fiap.mekano.os.infrastructure.event;
 
+import java.util.HashMap;
+import java.util.Map;
+import com.fiap.mekano.os.infrastructure.observability.Rastreamento;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -95,11 +98,25 @@ public class OsInboundSqsConsumer {
                 .maxNumberOfMessages(10)
                 .waitTimeSeconds(1)
                 .messageSystemAttributeNames(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT)
+                .messageAttributeNames("All")
                 .build()).messages();
 
         for (Message message : messages) {
-            tratar(message);
+            Rastreamento.consumir("os-inbound", atributosDe(message), message.body(), message.messageId(), () -> {
+                tratar(message);
+                return null;
+            });
         }
+    }
+
+    private static Map<String, String> atributosDe(Message message) {
+        Map<String, String> atributos = new HashMap<>();
+        message.messageAttributes().forEach((nome, valor) -> {
+            if (valor.stringValue() != null) {
+                atributos.put(nome, valor.stringValue());
+            }
+        });
+        return atributos;
     }
 
     void tratar(Message message) {
