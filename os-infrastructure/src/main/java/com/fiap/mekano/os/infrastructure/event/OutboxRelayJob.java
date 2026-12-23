@@ -1,5 +1,7 @@
 package com.fiap.mekano.os.infrastructure.event;
 
+import java.util.HashMap;
+import com.fiap.mekano.os.infrastructure.observability.Rastreamento;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -64,20 +66,24 @@ public class OutboxRelayJob {
         }
     }
 
+    private static MessageAttributeValue texto(String valor) {
+        return MessageAttributeValue.builder().dataType("String").stringValue(valor).build();
+    }
+
     void publishSingle(OutboxEventEntity event) {
         try {
-            var request = PublishRequest.builder()
-                    .topicArn(topicArn)
-                    .message(event.getPayload())
-                    .messageGroupId(event.getAggregateId().toString())
-                    .messageDeduplicationId(event.getEventId().toString())
-                    .messageAttributes(Map.of(
-                            "eventType", MessageAttributeValue.builder()
-                                    .dataType("String")
-                                    .stringValue(event.getEventType())
-                                    .build()))
-                    .build();
-            snsClient.publish(request);
+            Rastreamento.publicar("os-events", event.getTraceParent(), event.getCorrelationId(), rastreio -> {
+                Map<String, MessageAttributeValue> atributos = new HashMap<>();
+                atributos.put("eventType", texto(event.getEventType()));
+                rastreio.forEach((nome, valor) -> atributos.put(nome, texto(valor)));
+                snsClient.publish(PublishRequest.builder()
+                        .topicArn(topicArn)
+                        .message(event.getPayload())
+                        .messageGroupId(event.getAggregateId().toString())
+                        .messageDeduplicationId(event.getEventId().toString())
+                        .messageAttributes(atributos)
+                        .build());
+            });
             event.setStatus("PUBLISHED");
             event.setPublishedAt(LocalDateTime.now(ZoneOffset.UTC));
             event.setLastError(null);
