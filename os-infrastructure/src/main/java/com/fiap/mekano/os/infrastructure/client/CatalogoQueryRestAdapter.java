@@ -17,6 +17,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 
 @ApplicationScoped
+@ChamadaRegistry
 public class CatalogoQueryRestAdapter implements CatalogoQueryPort {
 
     private final RegistryApiRestClient client;

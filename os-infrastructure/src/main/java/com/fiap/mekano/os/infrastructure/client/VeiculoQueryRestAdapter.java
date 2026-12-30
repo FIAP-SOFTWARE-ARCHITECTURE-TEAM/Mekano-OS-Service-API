@@ -17,6 +17,7 @@ import jakarta.ws.rs.WebApplicationException;
 
 /** Consulta de veículos no Registry; inativo conta como inexistente (RN-033). */
 @ApplicationScoped
+@ChamadaRegistry
 public class VeiculoQueryRestAdapter implements VeiculoQueryPort {
 
     private final RegistryApiRestClient client;
