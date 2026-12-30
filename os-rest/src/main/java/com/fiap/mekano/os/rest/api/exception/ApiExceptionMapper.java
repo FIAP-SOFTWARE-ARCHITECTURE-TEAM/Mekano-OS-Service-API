@@ -1,6 +1,7 @@
 package com.fiap.mekano.os.rest.api.exception;
 
 import com.fiap.mekano.os.domain.exception.AppException;
+import com.fiap.mekano.os.domain.exception.Messages;
 
 import io.quarkus.logging.Log;
 import io.quarkus.security.AuthenticationFailedException;
@@ -30,16 +31,30 @@ public class ApiExceptionMapper implements ExceptionMapper<Throwable> {
             return build(app.getStatus(), app.getMessage());
         }
         if (exception instanceof UnauthorizedException || exception instanceof AuthenticationFailedException) {
-            return build(401, "Token ausente ou inválido");
+            return build(401, detalhe(401));
         }
         if (exception instanceof ForbiddenException) {
-            return build(403, "Perfil sem permissão para este endpoint");
+            return build(403, detalhe(403));
         }
         if (exception instanceof WebApplicationException web) {
-            return build(web.getResponse().getStatus(), web.getMessage());
+            // a mensagem da exceção pode citar classes e métodos (REST client): nunca vai no corpo
+            int status = web.getResponse().getStatus();
+            Log.debugf(web, "WebApplicationException %d: %s", status, web.getMessage());
+            return build(status, detalhe(status));
         }
         Log.errorf(exception, "Unhandled exception: %s", exception.getMessage());
-        return build(500, "Erro interno do servidor");
+        return build(500, detalhe(500));
+    }
+
+    private static String detalhe(int status) {
+        return switch (status) {
+            case 400 -> Messages.get("requisicao.invalida");
+            case 401 -> Messages.get("token.invalido");
+            case 403 -> Messages.get("perfil.sem.permissao");
+            case 404 -> Messages.get("recurso.nao.encontrado");
+            case 409 -> Messages.get("recurso.conflito");
+            default -> Messages.get(status < 500 ? "requisicao.recusada" : "erro.interno");
+        };
     }
 
     private Response build(int status, String detail) {

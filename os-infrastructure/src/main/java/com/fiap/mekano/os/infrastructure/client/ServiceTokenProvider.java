@@ -7,6 +7,10 @@ import java.util.Optional;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
+import com.fiap.mekano.os.domain.exception.AppException;
+import com.fiap.mekano.os.domain.exception.Messages;
+
+import io.quarkus.logging.Log;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
@@ -42,16 +46,39 @@ public class ServiceTokenProvider {
         this.relogio = relogio;
     }
 
+    /** Indica se o Registry é chamado com o token de serviço (há segredo configurado). */
+    public boolean configurado() {
+        return segredo.isPresent();
+    }
+
+    /** Descarta o token em cache; a próxima chamada faz um novo login. */
+    public synchronized void invalidar() {
+        token = null;
+    }
+
     public synchronized Optional<String> token() {
         if (segredo.isEmpty()) {
             return Optional.empty();
         }
         Instant agora = relogio.instant();
         if (token == null || !agora.isBefore(validoAte)) {
-            var resposta = authClient.login(new AuthServiceRestClient.Credentials(identificador, segredo.get()));
+            var resposta = login(segredo.get());
             token = resposta.accessToken();
             validoAte = agora.plusSeconds(resposta.expiresIn() - MARGEM_SEGUNDOS);
         }
         return Optional.of(token);
+    }
+
+    /**
+     * Qualquer recusa do login, inclusive 4xx, é falha de dependência (ERR-078). Se o 404 da
+     * função de login subisse, os adaptadores o leriam como cadastro inexistente.
+     */
+    private AuthServiceRestClient.Token login(String chave) {
+        try {
+            return authClient.login(new AuthServiceRestClient.Credentials(identificador, chave));
+        } catch (RuntimeException e) {
+            Log.warnf(e, "Falha ao obter o token de serviço: %s", e.getMessage());
+            throw AppException.unavailable(Messages.get("dependencia.indisponivel"));
+        }
     }
 }

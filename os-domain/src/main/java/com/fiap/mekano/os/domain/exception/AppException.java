@@ -35,4 +35,8 @@ public class AppException extends RuntimeException {
     public static AppException unprocessable(String message) {
         return new AppException(422, message);
     }
+
+    public static AppException unavailable(String message) {
+        return new AppException(503, message);
+    }
 }
